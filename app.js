@@ -5,16 +5,6 @@ const KEYS_EXTENDED = ['photo', 'ean','libelle','famille','prix','marge','pcb','
 
 let products = JSON.parse(localStorage.getItem('produits')) || [];
 
-const tabsNav = document.getElementById('tabs');
-tabsNav.addEventListener('click', e => {
-  if (e.target.tagName !== 'A') return;
-  e.preventDefault();
-  tabsNav.querySelectorAll('a').forEach(a => a.classList.remove('active'));
-  e.target.classList.add('active');
-  document.querySelectorAll('.tab').forEach(t => (t.style.display = 'none'));
-  document.getElementById('tab-' + e.target.dataset.tab).style.display = 'block';
-});
-
 const render = (filter = '') => {
   const tbody = document.querySelector('#products-table tbody');
   tbody.innerHTML = '';

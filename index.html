@@ -22,6 +22,48 @@
   --transition: all 0.2s ease-in-out;
 }
 
+<script>
+// Universal Mobile & Desktop Tab Navigation Script
+document.addEventListener('DOMContentLoaded', () => {
+  const tabsNav = document.getElementById('tabs');
+  if (!tabsNav) return;
+
+  const handleTabSwitch = (e) => {
+    const a = e.target.closest('a');
+    if (!a || !a.dataset.tab) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetTabId = 'tab-' + a.dataset.tab;
+
+    // Update active class on nav links
+    tabsNav.querySelectorAll('a').forEach(link => link.classList.remove('active'));
+    a.classList.add('active');
+
+    // Hide all tab sections, show selected one
+    document.querySelectorAll('.tab').forEach(section => {
+      section.style.display = 'none';
+    });
+
+    const targetSection = document.getElementById(targetTabId);
+    if (targetSection) {
+      targetSection.style.display = 'block';
+    }
+  };
+
+  tabsNav.addEventListener('click', handleTabSwitch);
+  tabsNav.addEventListener('touchend', handleTabSwitch);
+
+  // Ensure initial tab is visible
+  const activeLink = tabsNav.querySelector('a.active') || tabsNav.querySelector('a');
+  if (activeLink && activeLink.dataset.tab) {
+    const initialSection = document.getElementById('tab-' + activeLink.dataset.tab);
+    if (initialSection) {
+      initialSection.style.display = 'block';
+    }
+  }
+});
+</script>
 * {
   box-sizing: border-box;
   margin: 0;
