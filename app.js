@@ -98,131 +98,143 @@ document.getElementById('file-input').addEventListener('change', e => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-// Bouton Open Food Facts EAN API
-document.getElementById('btn-ean-api').addEventListener('click', async () => {
-  if (!products.length) {
-    alert("Aucun produit dans la base. Veuillez d'abord charger les données d'exemple ou importer un fichier.");
-    return;
-  }
-
-  const btn = document.getElementById('btn-ean-api');
-  const originalText = btn.textContent;
-  btn.disabled = true;
-  
-  let updatedCount = 0;
-  let totalProcessed = 0;
-
-  for (let i = 0; i < products.length; i++) {
-    const p = products[i];
-    const ean = String(p.ean || '').trim();
-    if (!ean || ean.length < 8) continue;
-
-    totalProcessed++;
-    btn.textContent = `Interrogation Open Food Facts (${totalProcessed}/${products.length})...`;
-
-    try {
-      const res = await fetch(`https://world.openfoodfacts.org/api/v0/product/${ean}.json`);
-      if (!res.ok) continue;
-      const data = await res.json();
-      
-      if (data.status === 1 && data.product) {
-        const prod = data.product;
-        let changed = false;
-
-        // Photo
-        if (!p.photo && (prod.image_front_url || prod.image_url)) {
-          p.photo = prod.image_front_url || prod.image_url;
-          changed = true;
-        }
-
-        // Libellé si manquant ou générique
-        if ((!p.libelle || p.libelle.startsWith('Produit')) && (prod.product_name || prod.product_name_fr)) {
-          p.libelle = prod.product_name_fr || prod.product_name;
-          changed = true;
-        }
-
-        // Emballage / Dimensions (largeur cm) estimées intelligemment
-        if (!p.largeur || p.largeur <= 0 || p.largeur == 5) {
-          let estimatedWidth = 7; // défaut
-          const quantityStr = (prod.quantity || '').toLowerCase();
-          
-          // Parse quantity string e.g. "500 g", "1 L", "1.5 kg", "6 x 33 cl"
-          if (quantityStr) {
-            if (quantityStr.includes('kg')) {
-              const val = parseFloat(quantityStr.replace(',', '.'));
-              if (!isNaN(val)) estimatedWidth = Math.max(5, Math.round(val * 12));
-            } else if (quantityStr.includes(' g') || quantityStr.endsWith('g')) {
-              const val = parseFloat(quantityStr.replace(',', '.'));
-              if (!isNaN(val)) estimatedWidth = Math.max(3, Math.round((val / 100) * 1.5));
-            } else if (quantityStr.includes('cl') || quantityStr.includes('ml')) {
-              const val = parseFloat(quantityStr.replace(',', '.'));
-              if (!isNaN(val)) estimatedWidth = Math.max(4, Math.round((val / 100) * 1.2));
-            } else if (quantityStr.includes(' l') || quantityStr.endsWith('l')) {
-              const val = parseFloat(quantityStr.replace(',', '.'));
-              if (!isNaN(val)) estimatedWidth = Math.max(5, Math.round(val * 8));
-            }
-          }
-
-          // Si quantite non parse, estimation par grammage ou type de produit
-          if (estimatedWidth === 7 && prod.product_quantity) {
-            const pq = parseFloat(prod.product_quantity);
-            if (!isNaN(pq) && pq > 0) {
-              estimatedWidth = Math.max(3, Math.round(Math.pow(pq, 0.33) * 2));
-            }
-          }
-
-          p.largeur = estimatedWidth;
-          changed = true;
-        }
-
-        // Facings par défaut si absents
-        if (!p.facings || p.facings <= 0) {
-          p.facings = 3;
-          changed = true;
-        }
-
-        if (changed) {
-          updatedCount++;
-        }
-      }
-    } catch (err) {
-      console.warn(`Erreur EAN ${ean}:`, err);
-    }
-
-    // Petite pause pour ne pas saturer l'API
-    await new Promise(r => setTimeout(r, 250));
-  }
-
-  save();
-  btn.disabled = false;
-  btn.textContent = originalText;
-  alert(`Mise à jour Open Food Facts terminée !\n${updatedCount} produits enrichis (photos, dimensions, emballages).`);
-});
-
   reader.onload = ev => {
     const data = new Uint8Array(ev.target.result);
     const wb = XLSX.read(data, {type: 'array'});
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(sheet, {header: 1});
     if (!rows.length) return;
-    const imported = rows.slice(1).map(row => {
-      const obj = {};
-      KEYS.forEach((k, i) => { obj[k] = row[i]; });
-      // 2. Estimation automatique de la capacité palette si la colonne n'est pas remplie
-      if (obj.colisPalette == null || obj.colisPalette === '' || isNaN(obj.colisPalette) || obj.colisPalette <= 0) {
-        const fam = (obj.famille || '').toLowerCase();
-        if (fam.includes('boisson') || fam.includes('liquide')) {
-          obj.colisPalette = 40;
-        } else {
-          obj.colisPalette = 60;
-        }
+
+    // Detect header row or map columns
+    const headers = rows[0].map(h => String(h || '').trim().toLowerCase());
+    
+    // Helper to find column index for various possible header names
+    const findColIndex = (possibleNames) => {
+      for (let name of possibleNames) {
+        const idx = headers.findIndex(h => h.includes(name));
+        if (idx !== -1) return idx;
       }
-      return obj;
-    }).filter(o => o.ean);
-    products = [...products, ...imported];
+      return -1;
+    };
+
+    const eanIdx = findColIndex(['ean', 'code barre', 'code-barre', 'barcode']);
+    const libelleIdx = findColIndex(['libelle', 'libellé', 'nom', 'produit', 'désignation', 'designation', 'description']);
+
+    let enrichedCount = 0;
+    let addedCount = 0;
+
+    // Process each row (starting from index 1)
+    for (let r = 1; r < rows.length; r++) {
+      const row = rows[r];
+      if (!row || !row.length) continue;
+
+      const rawEan = eanIdx !== -1 ? String(row[eanIdx] || '').trim() : '';
+      const rawLibelle = libelleIdx !== -1 ? String(row[libelleIdx] || '').trim() : '';
+
+      // Skip row if both EAN and Libellé are empty
+      if (!rawEan && !rawLibelle) continue;
+
+      // Build row data object mapped to KEYS or extended keys
+      const rowData = {};
+      KEYS.forEach((k, i) => {
+        let val = row[i];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          rowData[k] = val;
+        }
+      });
+
+      // Also map via header names if headers exist
+      headers.forEach((h, i) => {
+        const val = row[i];
+        if (val === undefined || val === null || String(val).trim() === '') return;
+        if (h.includes('ean') || h.includes('barre')) rowData.ean = String(val).trim();
+        else if (h.includes('libelle') || h.includes('libellé') || h.includes('nom') || h.includes('designation') || h.includes('désignation')) rowData.libelle = String(val).trim();
+        else if (h.includes('famille') || h.includes('rayon') || h.includes('univers')) rowData.famille = String(val).trim();
+        else if (h.includes('prix') || h.includes('achat') || h.includes('vente') || h.includes('tarif')) {
+          const num = parseFloat(String(val).replace(',', '.'));
+          if (!isNaN(num)) rowData.prix = num;
+        }
+        else if (h.includes('marge')) {
+          const num = parseFloat(String(val).replace(',', '.'));
+          if (!isNaN(num)) rowData.marge = num;
+        }
+        else if (h.includes('pcb') || h.includes('colisage')) {
+          const num = parseInt(val);
+          if (!isNaN(num)) rowData.pcb = num;
+        }
+        else if (h.includes('vente') && h.includes('hebdo')) {
+          const num = parseInt(val);
+          if (!isNaN(num)) rowData.ventesHebdo = num;
+        }
+        else if (h.includes('vente') && h.includes('catalogue')) {
+          const num = parseInt(val);
+          if (!isNaN(num)) rowData.ventesCatalogue = num;
+        }
+        else if (h.includes('largeur') || h.includes('dimension')) {
+          const num = parseFloat(String(val).replace(',', '.'));
+          if (!isNaN(num)) rowData.largeur = num;
+        }
+        else if (h.includes('facing')) {
+          const num = parseInt(val);
+          if (!isNaN(num)) rowData.facings = num;
+        }
+        else if (h.includes('livraison')) rowData.modeLivraison = String(val).trim();
+        else if (h.includes('palette') || h.includes('colis/palette')) {
+          const num = parseInt(val);
+          if (!isNaN(num)) rowData.colisPalette = num;
+        }
+      });
+
+      if (rawEan) rowData.ean = rawEan;
+      if (rawLibelle) rowData.libelle = rawLibelle;
+
+      // Ensure we have at least ean or libelle identifier
+      const eanKey = rowData.ean ? String(rowData.ean).trim() : '';
+      const libKey = rowData.libelle ? String(rowData.libelle).trim().toLowerCase() : '';
+
+      if (!eanKey && !libKey) continue;
+
+      // Search existing product in products array by EAN (or Libellé if EAN absent/non-matching)
+      let existing = null;
+      if (eanKey) {
+        existing = products.find(p => String(p.ean || '').trim() === eanKey);
+      }
+      if (!existing && libKey) {
+        existing = products.find(p => String(p.libelle || '').trim().toLowerCase() === libKey);
+      }
+
+      if (existing) {
+        // Update and complete only fields present in this new file/row
+        Object.keys(rowData).forEach(k => {
+          if (rowData[k] !== undefined && rowData[k] !== null && String(rowData[k]).trim() !== '') {
+            existing[k] = rowData[k];
+          }
+        });
+
+        // Estimation automatique de la capacité palette si absente
+        if (existing.colisPalette == null || existing.colisPalette === '' || isNaN(existing.colisPalette) || existing.colisPalette <= 0) {
+          const fam = (existing.famille || '').toLowerCase();
+          existing.colisPalette = (fam.includes('boisson') || fam.includes('liquide')) ? 40 : 60;
+        }
+
+        enrichedCount++;
+      } else {
+        // Add new product
+        const newProd = {...rowData};
+        if (newProd.colisPalette == null || newProd.colisPalette === '' || isNaN(newProd.colisPalette) || newProd.colisPalette <= 0) {
+          const fam = (newProd.famille || '').toLowerCase();
+          newProd.colisPalette = (fam.includes('boisson') || fam.includes('liquide')) ? 40 : 60;
+        }
+        products.push(newProd);
+        addedCount++;
+      }
+    }
+
     save();
+    alert(`Fusion terminée : ${enrichedCount} articles enrichis/croisés, ${addedCount} nouveaux articles ajoutés.`);
   };
   reader.readAsArrayBuffer(file);
 });
+
 
 render();
