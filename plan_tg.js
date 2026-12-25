@@ -16,9 +16,9 @@
     dph: [1.08, 1.1, 1.05, 1, 0.98, 1, 1.02, 1, 1.04, 1.1, 1.17, 1.28]
   };
   const SUPPORT_TYPES = [
-    { key: 'promo', label: 'TG Promo', initial: 4, factor: 1.15 },
-    { key: 'season', label: 'TG Saisonnières Hors Promo', initial: 2, factor: 1 },
-    { key: 'island', label: 'Îlots Allée Centrale', initial: 2, factor: 1 }
+    { key: 'promo', label: 'TG Promo', controlLabel: 'TG Promo', initial: 4, factor: 1.15 },
+    { key: 'season', label: 'TG Saisonnière', controlLabel: 'TG Saisonnières Hors Promo', initial: 2, factor: 1 },
+    { key: 'island', label: 'Îlot Allée Centrale', controlLabel: 'Îlots Allée Centrale', initial: 2, factor: 1 }
   ];
   let state;
   let familyChoices;
@@ -136,7 +136,7 @@
     const controls = element('div');
     controls.style.cssText = 'display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin-bottom:16px;';
     SUPPORT_TYPES.forEach(type => {
-      controls.appendChild(createNumberControl(type.label, type.key, 0, 40));
+      controls.appendChild(createNumberControl(type.controlLabel, type.key, 0, 40));
     });
     controls.appendChild(createNumberControl('Articles max/TG', 'maxArticles', 1, 50));
     const monthField = element('label');
@@ -160,21 +160,25 @@
     controls.appendChild(monthField);
     root.appendChild(controls);
 
+    [
+      ['promo', '🔥 Bloc 1 : TG Promo par Famille'],
+      ['season', '☀️ Bloc 2 : TG Saisonnières Hors Promo par Famille (Pleine Marge)'],
+      ['island', 'Îlots Allée Centrale — une famille par support']
+    ].forEach(([key, label]) => {
+      const sectionHeading = element('h3', label);
+      sectionHeading.style.cssText = 'margin:16px 0 8px; color:#0f3d66;';
+      const placementList = element('div');
+      placementList.id = `plan-tg-${key}-placements`;
+      placementList.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; margin-bottom:14px;';
+      root.append(sectionHeading, placementList);
+    });
+
     const poleHeading = element('h3', 'Bilan prévisionnel CA & Marge par pôle');
-    poleHeading.style.cssText = 'margin:12px 0 8px; color:#0f3d66;';
-    root.appendChild(poleHeading);
+    poleHeading.style.cssText = 'margin:16px 0 8px; color:#0f3d66;';
     const poleSummary = element('div');
     poleSummary.id = 'plan-tg-pole-summary';
     poleSummary.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin-bottom:18px;';
-    root.appendChild(poleSummary);
-
-    const placementHeading = element('h3', 'Montage des supports — une famille par support');
-    placementHeading.style.cssText = 'margin:12px 0 8px; color:#0f3d66;';
-    root.appendChild(placementHeading);
-    const placementList = element('div');
-    placementList.id = 'plan-tg-placements';
-    placementList.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px;';
-    root.appendChild(placementList);
+    root.append(poleHeading, poleSummary);
     catalogue.insertBefore(root, catalogue.firstChild);
     renderPlacements();
   }
@@ -195,14 +199,19 @@
   }
 
   function renderPlacements() {
-    const container = document.getElementById('plan-tg-placements');
+    const placementContainers = Object.fromEntries(SUPPORT_TYPES.map(type => [
+      type.key,
+      document.getElementById(`plan-tg-${type.key}-placements`)
+    ]));
     const summary = document.getElementById('plan-tg-pole-summary');
-    if (!container || !summary) return;
+    if (Object.values(placementContainers).some(container => !container) || !summary) return;
     products = productData();
     familyChoices = collectFamilies();
     const savedFamilies = readJSON(FAMILY_KEY, {});
     if (!familyChoices.length) {
-      container.replaceChildren(element('p', 'Ajoutez des produits avec leur famille dans la Base Produits pour préparer les supports.'));
+      Object.values(placementContainers).forEach(container => {
+        container.replaceChildren(element('p', 'Ajoutez des produits avec leur famille dans la Base Produits pour préparer les supports.'));
+      });
       renderPoleSummary(summary, []);
       return;
     }
@@ -212,15 +221,23 @@
       if (familyChoices.some(choice => choice.name === savedFamilies[id])) selectedFamilies[id] = savedFamilies[id];
     });
     const placements = mountedPlacements();
-    container.replaceChildren();
+    Object.values(placementContainers).forEach(container => container.replaceChildren());
+    SUPPORT_TYPES.forEach(type => {
+      if (!placements.some(placement => placement.type.key === type.key)) {
+        placementContainers[type.key].appendChild(element('p', 'Aucun support configuré pour cette catégorie.'));
+      }
+    });
     const monthlyIndex = Math.max(0, Math.min(11, Number(state.month) || 0));
     placements.forEach(placement => {
       const card = element('article');
       card.style.cssText = 'padding:13px; border:1px solid #dbe3ec; border-radius:8px; background:#fff;';
-      const title = element('h4', `${placement.type.label} ${placement.id.split('-').pop()}`);
-      title.style.cssText = 'margin:0 0 8px; color:#0f3d66;';
+      const title = element('h3', `${placement.type.label} — Famille : ${placement.family}`);
+      title.style.cssText = 'margin:0 0 8px; color:#0f3d66; font-size:1.1rem;';
       const pole = poleFor(placement.family);
-      const familyField = element('label', 'Famille homogène');
+      const poleInfo = POLES.find(item => item.key === pole);
+      const poleBadge = element('span', poleInfo ? poleInfo.label : '🟨 Épicerie');
+      poleBadge.style.cssText = `display:inline-block; margin:0 0 10px; padding:4px 8px; border-radius:12px; background:${poleInfo ? poleInfo.color : '#fef3c7'}; font-weight:600;`;
+      const familyField = element('label', 'Famille unique de la TG');
       familyField.style.cssText = 'display:flex; flex-direction:column; gap:5px; color:#475569; font-size:.85rem;';
       const select = document.createElement('select');
       select.style.cssText = 'padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;';
@@ -240,7 +257,7 @@
         }
       });
       familyField.appendChild(select);
-      card.append(title, familyField);
+      card.append(title, poleBadge, familyField);
       const familyProducts = products
         .filter(product => String(product.famille).trim() === placement.family)
         .sort((left, right) => {
@@ -261,10 +278,10 @@
         articles.appendChild(element('li', `${product.libelle || product.ean || 'Article'} — CA ${euro(ca)}, marge ${euro(margin)}`));
       });
       if (!familyProducts.length) articles.appendChild(element('li', 'Aucun article dans cette famille.'));
-      const totals = element('p', `Total du support : CA ${euro(totalCa)} · Marge ${euro(totalMargin)}`);
-      totals.style.cssText = 'margin:10px 0 0; font-weight:600; color:#334155;';
+      const totals = element('p', `CA : ${euro(totalCa)}\nMarge Brute : ${euro(totalMargin)}`);
+      totals.style.cssText = 'margin:10px 0 0; white-space:pre-line; font-weight:700; color:#334155;';
       card.append(articles, totals);
-      container.appendChild(card);
+      placementContainers[placement.type.key].appendChild(card);
     });
     renderPoleSummary(summary, placements);
   }

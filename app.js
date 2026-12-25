@@ -4,6 +4,7 @@ const KEYS = ['ean','libelle','famille','prix','marge','pcb','ventesHebdo','vent
 const KEYS_EXTENDED = ['photo', 'ean','libelle','famille','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','facings','modeLivraison','colisPalette'];
 
 let products = JSON.parse(localStorage.getItem('produits')) || [];
+const eanPhotoFetchInProgress = new Set();
 
 const render = (filter = '') => {
   const tbody = document.querySelector('#products-table tbody');
@@ -63,6 +64,56 @@ const save = () => {
   render(document.getElementById('search').value);
 };
 
+async function fetchPhotoForEAN(ean) {
+  const endpoints = [
+    `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json`,
+    `https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(ean)}.json`
+  ];
+  for (const endpoint of endpoints) {
+    try {
+      const response = await fetch(endpoint);
+      if (!response.ok) continue;
+      const data = await response.json();
+      if (data.status !== 1 || !data.product) continue;
+      const photo = data.product.image_front_small_url || data.product.image_url;
+      if (typeof photo === 'string' && photo.trim()) return photo.trim();
+    } catch (error) {
+      console.warn(`Récupération photo impossible pour l'EAN ${ean}.`, error);
+    }
+  }
+  return '';
+}
+
+async function autoFetchPhotosEAN() {
+  const missingPhotos = products.filter(product => {
+    const ean = String(product.ean == null ? '' : product.ean).trim();
+    return /^\d{8,}$/.test(ean) && !product.photo && !eanPhotoFetchInProgress.has(ean);
+  });
+
+  for (let start = 0; start < missingPhotos.length; start += 5) {
+    const batch = missingPhotos.slice(start, start + 5);
+    batch.forEach(product => eanPhotoFetchInProgress.add(String(product.ean).trim()));
+    const results = await Promise.all(batch.map(async product => {
+      const ean = String(product.ean).trim();
+      try {
+        return { ean, photo: await fetchPhotoForEAN(ean) };
+      } finally {
+        eanPhotoFetchInProgress.delete(ean);
+      }
+    }));
+
+    let updated = false;
+    results.forEach(result => {
+      if (!result.photo) return;
+      const currentProduct = products.find(product => String(product.ean == null ? '' : product.ean).trim() === result.ean);
+      if (!currentProduct || currentProduct.photo) return;
+      currentProduct.photo = result.photo;
+      updated = true;
+    });
+    if (updated) save();
+  }
+}
+
 document.getElementById('search').addEventListener('input', e => render(e.target.value));
 
 const EXAMPLE = [
@@ -88,6 +139,7 @@ document.getElementById('btn-example').addEventListener('click', () => {
     return p;
   });
   save();
+  autoFetchPhotosEAN();
 });
 
 document.getElementById('btn-import').addEventListener('click', () => {
@@ -231,6 +283,7 @@ document.getElementById('file-input').addEventListener('change', e => {
     }
 
     save();
+    autoFetchPhotosEAN();
     alert(`Fusion terminée : ${enrichedCount} articles enrichis/croisés, ${addedCount} nouveaux articles ajoutés.`);
   };
   reader.readAsArrayBuffer(file);
@@ -238,3 +291,4 @@ document.getElementById('file-input').addEventListener('change', e => {
 
 
 render();
+autoFetchPhotosEAN();

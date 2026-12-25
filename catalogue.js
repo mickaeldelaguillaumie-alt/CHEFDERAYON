@@ -199,10 +199,92 @@ if (btnAddSupport) {
 }
 
 
+function determinerPoleFamille(famille) {
+  const nom = String(famille || '').toLocaleLowerCase('fr').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (/(dph|hygiene|entretien|lessive|beaute|soin|parfum|shampooing|papier toilette)/.test(nom)) return 'dph';
+  if (/(liquide|boisson|eau|jus|vin|biere|lait|soda|sirop|spiritueux)/.test(nom)) return 'liquides';
+  return 'epicerie';
+}
+
+function actualiserSelectionRapide(cocher) {
+  const select = document.getElementById('cat-select-famille');
+  if (!select) return;
+  const filter = select.value;
+  selectedProducts = produits.reduce((indices, produit, index) => {
+    const famille = String(produit.famille || '').trim();
+    const matches = filter === 'tous'
+      || (filter.startsWith('pole:') && determinerPoleFamille(famille) === filter.slice(5))
+      || (filter.startsWith('famille:') && famille === decodeURIComponent(filter.slice(8)));
+    if (matches && cocher) indices.push(index);
+    return indices;
+  }, []);
+  renderProductSelectionTable(produits);
+  calculerKPIsEtPropositions();
+  mettreAJourGraphique();
+  mettreAJourSchemaEtRemplissage();
+}
+
+function assurerBarreSelectionRapide() {
+  const table = document.getElementById('catalogue-product-table');
+  if (!table || !table.parentNode) return;
+  let toolbar = document.getElementById('cat-family-toolbar');
+  if (!toolbar) {
+    toolbar = document.createElement('div');
+    toolbar.id = 'cat-family-toolbar';
+    toolbar.style.cssText = 'display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 12px;';
+    const select = document.createElement('select');
+    select.id = 'cat-select-famille';
+    select.setAttribute('aria-label', 'Filtrer par pôle ou famille');
+    select.style.cssText = 'min-width:220px; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff;';
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.textContent = '✅ Tout cocher pour ce rayon';
+    check.style.cssText = 'padding:8px 12px; border:0; border-radius:6px; color:#fff; background:#059669; font-weight:600; cursor:pointer;';
+    check.addEventListener('click', () => actualiserSelectionRapide(true));
+    const uncheck = document.createElement('button');
+    uncheck.type = 'button';
+    uncheck.textContent = '❌ Tout décocher pour ce rayon';
+    uncheck.style.cssText = 'padding:8px 12px; border:0; border-radius:6px; color:#fff; background:#b91c1c; font-weight:600; cursor:pointer;';
+    uncheck.addEventListener('click', () => actualiserSelectionRapide(false));
+    toolbar.append(select, check, uncheck);
+    table.parentNode.insertBefore(toolbar, table);
+  }
+
+  const select = toolbar.querySelector('#cat-select-famille');
+  const previous = select.value;
+  select.replaceChildren();
+  const allOption = document.createElement('option');
+  allOption.value = 'tous';
+  allOption.textContent = 'Tous les produits';
+  select.appendChild(allOption);
+  [
+    ['pole:liquides', '🟦 Liquides'],
+    ['pole:epicerie', '🟨 Épicerie'],
+    ['pole:dph', '🟩 DPH']
+  ].forEach(([value, label]) => {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  });
+  const familles = Array.from(new Set(produits
+    .map(produit => String(produit.famille || '').trim())
+    .filter(Boolean))).sort((left, right) => left.localeCompare(right, 'fr'));
+  familles.forEach(famille => {
+    const option = document.createElement('option');
+    option.value = `famille:${encodeURIComponent(famille)}`;
+    option.textContent = famille;
+    select.appendChild(option);
+  });
+  if (Array.from(select.options).some(option => option.value === previous)) select.value = previous;
+  else select.value = 'tous';
+}
+
 function renderProductSelectionTable(products) {
   produits = products.map(p => enrichirProduitPalette(p));
   const tbody = document.querySelector('#catalogue-product-table tbody');
   if (!tbody) return;
+  assurerBarreSelectionRapide();
   tbody.innerHTML = '';
   products.forEach((p, idx) => {
     const besoin = calculerBesoinEstime(p);
