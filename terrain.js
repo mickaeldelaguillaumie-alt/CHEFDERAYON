@@ -1,702 +1,447 @@
-// terrain.js - 6. Pilotage Terrain (Brief Équipe Matin & Accords Locaux Chefs de Secteur)
-
-document.addEventListener('DOMContentLoaded', () => {
-  const STORAGE_KEY_TASKS = 'chef_rayon_terrain_briefs';
-  const STORAGE_KEY_ACCORDS = 'chef_rayon_terrain_accords';
-
-  let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY_TASKS)) || [
-    { id: 1, els: 'Thomas', zone: 'Allée Centrale', desc: 'Implantation TG N°1 & balisage prix', duree: 45, priorite: 'Haute', fait: false },
-    { id: 2, els: 'Julie', zone: 'Liquides / Eaux', desc: 'Remplissage massif & facing palettes eau', duree: 60, priorite: 'Normale', fait: true },
-    { id: 3, els: 'Marc', zone: 'Frais LS', desc: 'Rotation DLC & vérification balises promos', duree: 30, priorite: 'Haute', fait: false }
+(function () {
+  const TASKS_KEY = 'pilotage_terrain_taches';
+  const AGREEMENTS_KEY = 'pilotage_terrain_accords';
+  const EVALUATIONS_KEY = 'evaluations_collaborateurs';
+  const CRITERIA = [
+    'Qualité facing & propreté',
+    'Rotation DLC & anti-casse',
+    'Fiabilité balisage & prix',
+    'Rangement & tenue de la réserve',
+    'Productivité & respect des temps',
+    'Autonomie & accueil client'
   ];
 
-  let accords = JSON.parse(localStorage.getItem(STORAGE_KEY_ACCORDS)) || [
-    { id: 1, fournisseur: 'Coca-Cola', type: 'Budget TG', valeur: 350, echeance: '2026-04-15', statut: 'Réalisé' },
-    { id: 2, fournisseur: 'Danone', type: 'Gratuités colis', valeur: 180, echeance: '2026-04-30', statut: 'Promis' },
-    { id: 3, fournisseur: 'Nestlé', type: 'Animation', valeur: 500, echeance: '2026-05-10', statut: 'Promis' }
-  ];
-
-  function saveTasks() {
-    localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(tasks));
-  }
-
-  function saveAccords() {
-    localStorage.setItem(STORAGE_KEY_ACCORDS, JSON.stringify(accords));
-  }
-
-  function populateElsSelect() {
-    const selectEl = document.getElementById('terrain-els');
-    if (!selectEl) return;
-    
-    let elsList = [];
+  function readList(key) {
     try {
-      const savedEls = localStorage.getItem('els_collaborateurs');
-      if (savedEls) elsList = JSON.parse(savedEls);
-    } catch(e) {}
-
-    selectEl.innerHTML = '';
-    if (!elsList || elsList.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'Aucun collaborateur enregistré (ajoutez-en dans l\'onglet 4)';
-      selectEl.appendChild(opt);
-      selectEl.disabled = true;
-      return;
+      const data = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(data) ? data : [];
+    } catch (error) {
+      console.error(`Données terrain illisibles (${key}).`, error);
+      return [];
     }
+  }
 
-    selectEl.disabled = false;
-    elsList.forEach(els => {
-      const name = els.prenom || els.nom || els;
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      selectEl.appendChild(opt);
+  function saveList(key, data) {
+    try {
+      localStorage.setItem(key, JSON.stringify(data));
+      return true;
+    } catch (error) {
+      console.error(`Impossible d'enregistrer les données terrain (${key}).`, error);
+      alert("L'enregistrement a échoué. Vérifiez l'espace disponible dans le navigateur.");
+      return false;
+    }
+  }
+
+  function getCollaborators() {
+    const candidates = ['els_collaborateurs', 'equipe', 'team', 'collaborateurs', 'staff', 'employes'];
+    for (const key of candidates) {
+      const entries = readList(key);
+      if (entries.length) {
+        return entries.map((entry, index) => {
+          if (typeof entry === 'string') return entry;
+          return entry.prenom || entry.nom || entry.name || `Collaborateur ${index + 1}`;
+        });
+      }
+    }
+    return [];
+  }
+
+  function addCell(row, value) {
+    const cell = document.createElement('td');
+    cell.style.padding = '8px';
+    cell.textContent = value == null ? '' : String(value);
+    row.appendChild(cell);
+    return cell;
+  }
+
+  function addOption(select, value, label) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    select.appendChild(option);
+  }
+
+  function renderCollaborators() {
+    const collaborators = getCollaborators();
+    document.querySelectorAll('.terrain-collaborateur').forEach(select => {
+      const previous = select.value;
+      select.replaceChildren();
+      addOption(select, '', '-- Sélectionner --');
+      collaborators.forEach(name => addOption(select, name, name));
+      if (previous && collaborators.includes(previous)) select.value = previous;
     });
   }
 
-  function renderTasks() {
-    const tbody = document.querySelector('#terrain-tasks-table tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
+  function createField(labelText, control, className) {
+    const wrapper = document.createElement('label');
+    wrapper.style.cssText = 'display:flex; flex-direction:column; gap:4px; color:#475569; font-size:.85rem;';
+    if (className) wrapper.className = className;
+    const label = document.createElement('span');
+    label.textContent = labelText;
+    wrapper.append(label, control);
+    return wrapper;
+  }
 
-    if (tasks.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:15px; color:#64748b;">Aucune tâche terrain enregistrée pour ce brief matin.</td></tr>`;
-      return;
-    }
+  function createControl(tag, options) {
+    const control = document.createElement(tag);
+    control.style.cssText = 'width:100%; min-width:0; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; box-sizing:border-box;';
+    if (options) Object.keys(options).forEach(key => control.setAttribute(key, options[key]));
+    return control;
+  }
 
-    tasks.forEach(task => {
-      const tr = document.createElement('tr');
-      tr.style.borderBottom = '1px solid #e2e8f0';
-      if (task.fait) tr.style.background = '#f0fdf4';
+  function createPanel(title, description) {
+    const panel = document.createElement('section');
+    panel.style.cssText = 'background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; margin-bottom:20px;';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    heading.style.cssText = 'margin:0 0 6px; color:#0f3d66;';
+    const copy = document.createElement('p');
+    copy.textContent = description;
+    copy.style.cssText = 'margin:0 0 16px; color:#64748b; font-size:.9rem;';
+    panel.append(heading, copy);
+    return panel;
+  }
 
-      const priorityBadge = task.priorite === 'Haute' 
-        ? `<span style="background:#fee2e2; color:#991b1b; padding:2px 8px; border-radius:12px; font-size:0.75rem; font-weight:600;">🔴 Haute</span>`
-        : task.priorite === 'Basse'
-        ? `<span style="background:#dcfce7; color:#166534; padding:2px 8px; border-radius:12px; font-size:0.75rem; font-weight:600;">🟢 Basse</span>`
-        : `<span style="background:#fef9c3; color:#854d0e; padding:2px 8px; border-radius:12px; font-size:0.75rem; font-weight:600;">🟡 Normale</span>`;
+  function makeButton(text, color) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.style.cssText = `padding:9px 14px; color:#fff; background:${color}; border:0; border-radius:6px; font-weight:600; cursor:pointer;`;
+    return button;
+  }
 
-      tr.innerHTML = `
-        <td style="padding:10px; text-align:center;">
-          <input type="checkbox" data-id="${task.id}" class="task-checkbox" ${task.fait ? 'checked' : ''} style="width:18px; height:18px; cursor:pointer;">
-        </td>
-        <td style="padding:10px; font-weight:600; color:#1e293b;">${escapeHtml(task.els)}</td>
-        <td style="padding:10px; color:#475569;">${escapeHtml(task.zone)}</td>
-        <td style="padding:10px; color:#1e293b; ${task.fait ? 'text-decoration:line-through; color:#94a3b8;' : ''}">${escapeHtml(task.desc)}</td>
-        <td style="padding:10px; color:#475569;">${task.duree} min</td>
-        <td style="padding:10px;">${priorityBadge}</td>
-        <td style="padding:10px; text-align:center;">
-          <button data-id="${task.id}" class="btn-del-task" style="background:#ef4444; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem;">Suppr</button>
-        </td>
-      `;
-      tbody.appendChild(tr);
+  function makeTable(headers) {
+    const table = document.createElement('table');
+    table.style.cssText = 'width:100%; border-collapse:collapse; background:#fff;';
+    const thead = document.createElement('thead');
+    const headerRow = document.createElement('tr');
+    headers.forEach(text => {
+      const th = document.createElement('th');
+      th.textContent = text;
+      th.style.cssText = 'padding:9px; text-align:left; background:#f1f5f9; color:#334155;';
+      headerRow.appendChild(th);
     });
+    thead.appendChild(headerRow);
+    const tbody = document.createElement('tbody');
+    table.append(thead, tbody);
+    const wrapper = document.createElement('div');
+    wrapper.style.overflowX = 'auto';
+    wrapper.appendChild(table);
+    return { wrapper, tbody };
+  }
 
-    tbody.querySelectorAll('.task-checkbox').forEach(chk => {
-      chk.addEventListener('change', (e) => {
-        const id = parseInt(e.target.getAttribute('data-id'));
-        const t = tasks.find(x => x.id === id);
-        if (t) {
-          t.fait = e.target.checked;
-          saveTasks();
-          renderTasks();
+  function renderTasks(tbody) {
+    tbody.replaceChildren();
+    readList(TASKS_KEY).forEach(task => {
+      const row = document.createElement('tr');
+      row.style.borderBottom = '1px solid #e2e8f0';
+      const doneCell = document.createElement('td');
+      doneCell.style.cssText = 'padding:8px; text-align:center;';
+      const done = document.createElement('input');
+      done.type = 'checkbox';
+      done.checked = Boolean(task.done);
+      done.setAttribute('aria-label', `Tâche terminée : ${task.description || ''}`);
+      done.addEventListener('change', () => {
+        const tasks = readList(TASKS_KEY);
+        const match = tasks.find(item => item.id === task.id);
+        if (match) {
+          match.done = done.checked;
+          if (saveList(TASKS_KEY, tasks)) renderTasks(tbody);
+        }
+      });
+      doneCell.appendChild(done);
+      row.appendChild(doneCell);
+      addCell(row, task.collaborator);
+      addCell(row, task.zone);
+      addCell(row, task.description);
+      addCell(row, `${task.duration} min`);
+      addCell(row, task.priority);
+      const actionCell = document.createElement('td');
+      actionCell.style.padding = '8px';
+      const remove = makeButton('Supprimer', '#b91c1c');
+      remove.addEventListener('click', () => {
+        const tasks = readList(TASKS_KEY).filter(item => item.id !== task.id);
+        if (saveList(TASKS_KEY, tasks)) renderTasks(tbody);
+      });
+      actionCell.appendChild(remove);
+      row.appendChild(actionCell);
+      tbody.appendChild(row);
+    });
+  }
+
+  function renderAgreements(tbody, total) {
+    tbody.replaceChildren();
+    const agreements = readList(AGREEMENTS_KEY);
+    const sum = agreements.reduce((value, agreement) => value + (Number(agreement.value) || 0), 0);
+    total.textContent = `${sum.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+    agreements.forEach(agreement => {
+      const row = document.createElement('tr');
+      row.style.borderBottom = '1px solid #e2e8f0';
+      addCell(row, agreement.supplier);
+      addCell(row, agreement.type);
+      addCell(row, `${(Number(agreement.value) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €`);
+      addCell(row, agreement.deadline);
+      addCell(row, agreement.status);
+      const actionCell = document.createElement('td');
+      actionCell.style.padding = '8px';
+      const remove = makeButton('Supprimer', '#b91c1c');
+      remove.addEventListener('click', () => {
+        const remaining = readList(AGREEMENTS_KEY).filter(item => item.id !== agreement.id);
+        if (saveList(AGREEMENTS_KEY, remaining)) renderAgreements(tbody, total);
+      });
+      actionCell.appendChild(remove);
+      row.appendChild(actionCell);
+      tbody.appendChild(row);
+    });
+  }
+
+  function renderHistory(tbody) {
+    tbody.replaceChildren();
+    const evaluations = readList(EVALUATIONS_KEY)
+      .filter(evaluation => evaluation && evaluation.source === 'pilotage-terrain')
+      .sort((left, right) => String(right.date || '').localeCompare(String(left.date || '')));
+    evaluations.forEach(evaluation => {
+      const row = document.createElement('tr');
+      row.style.borderBottom = '1px solid #e2e8f0';
+      addCell(row, evaluation.collaborator);
+      addCell(row, evaluation.date);
+      addCell(row, `${Number(evaluation.score || 0).toFixed(2)} / 20`);
+      addCell(row, evaluation.strengths);
+      addCell(row, evaluation.improvements);
+      tbody.appendChild(row);
+    });
+    if (!evaluations.length) {
+      const row = document.createElement('tr');
+      const cell = addCell(row, 'Aucune évaluation enregistrée.');
+      cell.colSpan = 5;
+      tbody.appendChild(row);
+    }
+  }
+
+  function cleanDuplicates(terrainTab) {
+    document.querySelectorAll('section#tab-terrain').forEach(section => {
+      if (section !== terrainTab) section.remove();
+    });
+    const duplicateIds = [
+      'btn-add-task', 'terrain-tasks-table', 'btn-add-accord', 'terrain-accords-table',
+      'terrain-total-gains', 'terrain-els', 'eval-els', 'btn-save-eval',
+      'eval-history-table', 'btn-print-brief'
+    ];
+    duplicateIds.forEach(id => {
+      document.querySelectorAll(`[id="${id}"]`).forEach(element => {
+        if (!terrainTab.contains(element)) {
+          const panel = element.closest('div[style*="border-radius"]');
+          if (panel && !terrainTab.contains(panel)) panel.remove();
+          else element.remove();
         }
       });
     });
-
-    tbody.querySelectorAll('.btn-del-task').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const id = parseInt(e.target.getAttribute('data-id'));
-        tasks = tasks.filter(x => x.id !== id);
-        saveTasks();
-        renderTasks();
-      });
+    document.querySelectorAll('h1, h2, h3, h4').forEach(heading => {
+      if (terrainTab.contains(heading)) return;
+      const text = (heading.textContent || '').trim();
+      if (/^(?:[1-3]\.\s*(?:Brief Équipe Matin|Accords Locaux|Fiche d'Évaluation)|6\.\s*Pilotage Terrain)/i.test(text)) {
+        const panel = heading.closest('section') || heading.closest('div[style*="border-radius"]');
+        if (panel && panel !== terrainTab) panel.remove();
+        else heading.remove();
+      }
     });
   }
-  function renderAccords() {
-    const tbody = document.querySelector('#terrain-accords-table tbody');
-    const totalSpan = document.getElementById('terrain-total-gains');
-    if (!tbody) return;
 
-    tbody.innerHTML = '';
-    let totalGains = 0;
+  function buildTerrainTab(tab) {
+    tab.replaceChildren();
+    tab.style.display = tab.style.display || 'none';
+    const title = document.createElement('h2');
+    title.textContent = '6. Pilotage Terrain';
+    tab.appendChild(title);
 
-    if (accords.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:15px; color:#64748b;">Aucun accord local enregistré.</td></tr>`;
-      if (totalSpan) totalSpan.textContent = '0,00 €';
-      return;
-    }
-
-    accords.forEach(acc => {
-      const val = parseFloat(acc.valeur) || 0;
-      totalGains += val;
-
-      const tr = document.createElement('tr');
-      tr.style.borderBottom = '1px solid #e2e8f0';
-      if (acc.statut === 'Réalisé') tr.style.background = '#f0fdf4';
-
-      tr.innerHTML = `
-        <td style="padding:10px; font-weight:600; color:#1e293b;">${escapeHtml(acc.fournisseur)}</td>
-        <td style="padding:10px; color:#475569;">${escapeHtml(acc.type)}</td>
-        <td style="padding:10px; font-weight:600; color:#059669;">${val.toLocaleString('fr-FR', {style:'currency', currency:'EUR'})}</td>
-        <td style="padding:10px; color:#475569;">${acc.echeance || '-'}</td>
-        <td style="padding:10px;">
-          <select data-id="${acc.id}" class="accord-statut-select" style="padding:4px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:0.85rem; background:#fff;">
-            <option value="Promis" ${acc.statut === 'Promis' ? 'selected' : ''}>⏳ Promis</option>
-            <option value="Réalisé" ${acc.statut === 'Réalisé' ? 'selected' : ''}>✅ Réalisé</option>
-          </select>
-        </td>
-        <td style="padding:10px; text-align:center;">
-          <button data-id="${acc.id}" class="btn-del-accord" style="background:#ef4444; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem;">Suppr</button>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    });
-
-    if (totalSpan) {
-      totalSpan.textContent = totalGains.toLocaleString('fr-FR', {style:'currency', currency:'EUR'});
-    }
-
-    tbody.querySelectorAll('.accord-statut-select').forEach(sel => {
-      sel.addEventListener('change', (e) => {
-        const id = parseInt(e.target.getAttribute('data-id'));
-        const a = accords.find(x => x.id === id);
-        if (a) {
-          a.statut = e.target.value;
-          saveAccords();
-          renderAccords();
-        }
-      });
-    });
-
-    tbody.querySelectorAll('.btn-del-accord').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const id = parseInt(e.target.getAttribute('data-id'));
-        accords = accords.filter(x => x.id !== id);
-        saveAccords();
-        renderAccords();
-      });
-    });
-  }
-  const btnAddTask = document.getElementById('btn-add-task');
-  // --- SECTION 3: FICHE D'ÉVALUATION ---
-  const STORAGE_KEY_EVALS = 'chef_rayon_terrain_evals';
-  let evals = JSON.parse(localStorage.getItem(STORAGE_KEY_EVALS)) || [];
-  function saveEvals() { localStorage.setItem(STORAGE_KEY_EVALS, JSON.stringify(evals)); }
-
-  function populateEvalElsSelect() {
-    const sel = document.getElementById('eval-els');
-    if (!sel) return;
-    let elsList = [];
-    try { const saved = localStorage.getItem('els_collaborateurs'); if (saved) elsList = JSON.parse(saved); } catch(e) {}
-    const currentVal = sel.value;
-    sel.innerHTML = '';
-    if (!elsList.length) {
-      sel.innerHTML = `<option value="">Aucun collaborateur (onglet 4)</option>`;
-      sel.disabled = true; return;
-    }
-    sel.disabled = false;
-    elsList.forEach(c => {
-      const name = c.prenom || c.nom || c;
-      const opt = document.createElement('option');
-      opt.value = name; opt.textContent = name;
-      if (name === currentVal) opt.selected = true;
-      sel.appendChild(opt);
-    });
-  }
-  if (btnAddTask) {
-    btnAddTask.addEventListener('click', () => {
-      const els = document.getElementById('terrain-els').value;
-      const zone = document.getElementById('terrain-zone').value.trim();
-      const desc = document.getElementById('terrain-desc').value.trim();
-      const duree = parseInt(document.getElementById('terrain-duree').value) || 30;
-      const priorite = document.getElementById('terrain-priorite').value;
-
-      if (!desc) {
-        alert('Veuillez saisir une description pour la tâche.');
+    const taskPanel = createPanel('1. Brief Équipe Matin', 'Planifiez les missions quotidiennes et suivez leur réalisation.');
+    const taskForm = document.createElement('div');
+    taskForm.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; margin-bottom:14px;';
+    const collaborator = createControl('select');
+    collaborator.className = 'terrain-collaborateur';
+    const zone = createControl('input', { type: 'text', placeholder: 'Ex. Liquides' });
+    const description = createControl('input', { type: 'text', placeholder: 'Ex. Remplir la TG' });
+    const duration = createControl('input', { type: 'number', min: '1', max: '480', placeholder: '45' });
+    const priority = createControl('select');
+    [['Haute', 'Haute'], ['Normale', 'Normale'], ['Basse', 'Basse']].forEach(option => addOption(priority, option[0], option[1]));
+    const addTask = makeButton('+ Ajouter une tâche', '#2563eb');
+    taskForm.append(
+      createField('Collaborateur', collaborator),
+      createField('Zone', zone),
+      createField('Tâche', description),
+      createField('Durée (min)', duration),
+      createField('Priorité', priority),
+      addTask
+    );
+    const tasks = makeTable(['Fait', 'Collaborateur', 'Zone', 'Tâche', 'Durée', 'Priorité', 'Action']);
+    addTask.addEventListener('click', () => {
+      if (!collaborator.value || !zone.value.trim() || !description.value.trim() || !(Number(duration.value) > 0)) {
+        alert('Renseignez le collaborateur, la zone, la tâche et une durée valide.');
         return;
       }
+      const entries = readList(TASKS_KEY);
+      entries.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        collaborator: collaborator.value,
+        zone: zone.value.trim(),
+        description: description.value.trim(),
+        duration: Number(duration.value),
+        priority: priority.value,
+        done: false
+      });
+      if (saveList(TASKS_KEY, entries)) {
+        zone.value = '';
+        description.value = '';
+        duration.value = '';
+        renderTasks(tasks.tbody);
+      }
+    });
+    taskPanel.append(taskForm, tasks.wrapper);
+    tab.appendChild(taskPanel);
 
-      tasks.push({
+    const agreementPanel = createPanel('2. Accords Locaux Chefs de Secteur', 'Suivez les engagements fournisseurs et la valeur totale des gains locaux.');
+    const agreementForm = document.createElement('div');
+    agreementForm.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; align-items:end; margin-bottom:14px;';
+    const supplier = createControl('input', { type: 'text', placeholder: 'Fournisseur' });
+    const type = createControl('select');
+    ['Gratuités colis', 'Budget TG', 'Reprise invendus', 'Animation', 'Autre'].forEach(value => addOption(type, value, value));
+    const value = createControl('input', { type: 'number', min: '0', step: '0.01', placeholder: '250' });
+    const deadline = createControl('input', { type: 'date' });
+    const status = createControl('select');
+    [['Promis', 'Promis'], ['Réalisé', 'Réalisé']].forEach(option => addOption(status, option[0], option[1]));
+    const total = document.createElement('strong');
+    total.textContent = '0,00 €';
+    const totalLabel = document.createElement('div');
+    totalLabel.style.cssText = 'padding:10px; border-radius:6px; background:#e0f2fe; color:#0369a1;';
+    totalLabel.append('Total Gains Locaux : ', total);
+    const addAgreement = makeButton('+ Ajouter un accord', '#059669');
+    agreementForm.append(
+      createField('Fournisseur', supplier),
+      createField("Type d'accord", type),
+      createField('Valeur (€)', value),
+      createField('Échéance', deadline),
+      createField('Statut', status),
+      addAgreement,
+      totalLabel
+    );
+    const agreements = makeTable(['Fournisseur', "Type d'accord", 'Valeur (€)', 'Échéance', 'Statut', 'Action']);
+    addAgreement.addEventListener('click', () => {
+      if (!supplier.value.trim() || !(Number(value.value) >= 0) || !value.value || !deadline.value) {
+        alert("Renseignez le fournisseur, une valeur valide et l'échéance.");
+        return;
+      }
+      const entries = readList(AGREEMENTS_KEY);
+      entries.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        supplier: supplier.value.trim(),
+        type: type.value,
+        value: Number(value.value),
+        deadline: deadline.value,
+        status: status.value
+      });
+      if (saveList(AGREEMENTS_KEY, entries)) {
+        supplier.value = '';
+        value.value = '';
+        deadline.value = '';
+        renderAgreements(agreements.tbody, total);
+      }
+    });
+    agreementPanel.append(agreementForm, agreements.wrapper);
+    tab.appendChild(agreementPanel);
+
+    const evaluationPanel = createPanel('3. Fiche d’Évaluation Collaborateur ELS', 'Évaluez six critères sur 5, consignez les commentaires et consultez l’historique.');
+    const evaluationForm = document.createElement('div');
+    const evalTop = document.createElement('div');
+    evalTop.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; margin-bottom:12px;';
+    const evalCollaborator = createControl('select');
+    evalCollaborator.className = 'terrain-collaborateur';
+    const evalDate = createControl('input', { type: 'date' });
+    const scoreDisplay = document.createElement('strong');
+    scoreDisplay.textContent = '0,00 / 20';
+    evalTop.append(createField('Collaborateur', evalCollaborator), createField('Date', evalDate), createField('Note globale', scoreDisplay));
+
+    const criteriaGrid = document.createElement('div');
+    criteriaGrid.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-bottom:12px;';
+    const criterionInputs = CRITERIA.map(label => {
+      const select = createControl('select');
+      for (let mark = 1; mark <= 5; mark++) addOption(select, String(mark), `${mark} / 5`);
+      select.value = '3';
+      select.addEventListener('change', updateScore);
+      criteriaGrid.appendChild(createField(label, select));
+      return select;
+    });
+    const strengths = createControl('textarea', { rows: '3', placeholder: 'Points forts observés…' });
+    const improvements = createControl('textarea', { rows: '3', placeholder: 'Axes d’amélioration…' });
+    const notesGrid = document.createElement('div');
+    notesGrid.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-bottom:12px;';
+    notesGrid.append(createField('Points forts', strengths), createField('Axes d’amélioration', improvements));
+    const saveEvaluation = makeButton('Enregistrer l’évaluation', '#059669');
+    evalDate.value = new Date().toISOString().slice(0, 10);
+    function updateScore() {
+      const sum = criterionInputs.reduce((value, input) => value + Number(input.value), 0);
+      scoreDisplay.textContent = `${((sum / 30) * 20).toFixed(2)} / 20`;
+    }
+    saveEvaluation.addEventListener('click', () => {
+      if (!evalCollaborator.value || !evalDate.value) {
+        alert('Sélectionnez un collaborateur et renseignez la date.');
+        return;
+      }
+      const marks = criterionInputs.map(input => Number(input.value));
+      const evaluations = readList(EVALUATIONS_KEY);
+      evaluations.push({
         id: Date.now(),
-        els: els || 'Équipe',
-        zone: zone || 'Rayon',
-        desc,
-        duree,
-        priorite,
-        fait: false
+        source: 'pilotage-terrain',
+        collaborator: evalCollaborator.value,
+        collaborateur: evalCollaborator.value,
+        date: evalDate.value,
+        criteria: Object.fromEntries(CRITERIA.map((name, index) => [name, marks[index]])),
+        score: (marks.reduce((sum, mark) => sum + mark, 0) / 30) * 20,
+        pointsForts: strengths.value.trim(),
+        axesAmelioration: improvements.value.trim(),
+        strengths: strengths.value.trim(),
+        improvements: improvements.value.trim()
       });
-      saveTasks();
-      renderTasks();
-
-      document.getElementById('terrain-zone').value = '';
-      document.getElementById('terrain-desc').value = '';
-      document.getElementById('terrain-duree').value = '';
-    });
-  }
-
-  const btnAddAccord = document.getElementById('btn-add-accord');
-  if (btnAddAccord) {
-    btnAddAccord.addEventListener('click', () => {
-      const fournisseur = document.getElementById('accord-fournisseur').value.trim();
-      const type = document.getElementById('accord-type').value;
-      const valeur = parseFloat(document.getElementById('accord-valeur').value) || 0;
-      const echeance = document.getElementById('accord-echeance').value;
-      const statut = document.getElementById('accord-statut').value;
-
-      if (!fournisseur) {
-        alert('Veuillez saisir un fournisseur ou une marque.');
-        return;
-      }
-
-      accords.push({
-        id: Date.now(),
-        fournisseur,
-        type,
-        valeur,
-        echeance: echeance || new Date().toISOString().split('T')[0],
-        statut
-      });
-      saveAccords();
-      renderAccords();
-
-      document.getElementById('accord-fournisseur').value = '';
-      document.getElementById('accord-valeur').value = '';
-      document.getElementById('accord-echeance').value = '';
-    });
-  }
-
-  const btnPrintBrief = document.getElementById('btn-print-brief');
-  if (btnPrintBrief) {
-    btnPrintBrief.addEventListener('click', () => {
-      const printWindow = window.open('', '_blank');
-      const todayStr = new Date().toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-      
-      let html = `
-        <!DOCTYPE html>
-        <html lang="fr">
-        <head>
-          <meta charset="UTF-8">
-          <title>Brief Équipe Matin & Feuille de Route - ${todayStr}</title>
-          <style>
-            body { font-family: Arial, sans-serif; margin: 20px; color: #1e293b; }
-            h1 { color: #0f3d66; border-bottom: 2px solid #0f3d66; padding-bottom: 8px; }
-            .date { font-size: 1.1rem; color: #64748b; margin-bottom: 20px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-            th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; font-size: 0.9rem; }
-            th { background: #f1f4f8; color: #0f3d66; }
-            .footer { margin-top: 40px; font-size: 0.85rem; color: #64748b; display: flex; justify-content: space-between; }
-            @media print { button { display: none; } }
-          </style>
-        </head>
-        <body>
-          <h1>📋 Brief Équipe Matin & Feuille de Route</h1>
-          <div class="date">Date : ${todayStr}</div>
-          <table>
-            <thead>
-              <tr>
-                <th style="width:40px; text-align:center;">[ ]</th>
-                <th>Collaborateur ELS</th>
-                <th>Zone / Famille</th>
-                <th>Description Tâche</th>
-                <th>Durée</th>
-                <th>Priorité</th>
-              </tr>
-            </thead>
-            <tbody>
-      `;
-
-      tasks.forEach(t => {
-        html += `
-          <tr>
-            <td style="text-align:center;">${t.fait ? '[X]' : '[ ]'}</td>
-            <td><strong>${escapeHtml(t.els)}</strong></td>
-            <td>${escapeHtml(t.zone)}</td>
-            <td>${escapeHtml(t.desc)}</td>
-            <td>${t.duree} min</td>
-            <td>${t.priorite}</td>
-          </tr>
-        `;
-      });
-
-      html += `
-            </tbody>
-          </table>
-          <div class="footer">
-            <span>Chef de Rayon - Pilotage Terrain</span>
-            <span>Signature Manager : _______________________</span>
-          </div>
-          <script>window.onload = function() { window.print(); }</script>
-        </body>
-        </html>
-      `;
-
-      printWindow.document.write(html);
-      printWindow.document.close();
-    });
-  }
-
-  function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#039;');
-  }
-
-  populateElsSelect();
-  renderTasks();
-  renderAccords();
-  // 3. Fiche d'Évaluation Collaborateur
-  const STORAGE_KEY_EVALS = 'chef_rayon_terrain_evals';
-  let evals = JSON.parse(localStorage.getItem(STORAGE_KEY_EVALS)) || [];
-
-  function saveEvals() {
-    localStorage.setItem(STORAGE_KEY_EVALS, JSON.stringify(evals));
-  }
-
-  function populateEvalElsSelect() {
-    const sel = document.getElementById('eval-els');
-    if (!sel) return;
-    let elsList = [];
-    try {
-      const saved = localStorage.getItem('els_collaborateurs');
-      if (saved) elsList = JSON.parse(saved);
-    } catch(e) {}
-
-    sel.innerHTML = '';
-    if (!elsList.length) {
-      sel.innerHTML = `<option value="">Aucun collaborateur (onglet 4)</option>`;
-      sel.disabled = true;
-      return;
-    }
-    sel.disabled = false;
-    elsList.forEach(c => {
-      const name = c.prenom || c.nom || c;
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      sel.appendChild(opt);
-    });
-  }
-
-  const evalDateInput = document.getElementById('eval-date');
-  if (evalDateInput && !evalDateInput.value) {
-    evalDateInput.value = new Date().toISOString().split('T')[0];
-  }
-
-  const criteriaIds = ['crit-1', 'crit-2', 'crit-3', 'crit-4', 'crit-5', 'crit-6'];
-  const note20Span = document.getElementById('eval-note-20');
-
-  function updateLiveNote20() {
-    let sum = 0;
-    criteriaIds.forEach(id => {
-      const input = document.getElementById(id);
-      sum += input ? (parseFloat(input.value) || 3) : 3;
-    });
-    const note20 = (sum / 30) * 20;
-    if (note20Span) {
-      note20Span.textContent = note20.toFixed(2) + ' / 20';
-    }
-  }
-
-  criteriaIds.forEach(id => {
-    const input = document.getElementById(id);
-    if (input) {
-      input.addEventListener('input', updateLiveNote20);
-    }
-  });
-  const btnSaveEval = document.getElementById('btn-save-eval');
-  if (btnSaveEval) {
-    btnSaveEval.addEventListener('click', () => {
-      const els = document.getElementById('eval-els').value;
-      const date = document.getElementById('eval-date').value || new Date().toISOString().split('T')[0];
-      if (!els) {
-        alert('Veuillez sélectionner un collaborateur valide.');
-        return;
-      }
-
-      const notes = {};
-      let sum = 0;
-      criteriaIds.forEach((id, idx) => {
-        const val = parseFloat(document.getElementById(id).value) || 3;
-        notes[`crit_${idx+1}`] = val;
-        sum += val;
-      });
-
-      const note20 = parseFloat(((sum / 30) * 20).toFixed(2));
-      const forts = document.getElementById('eval-forts').value.trim();
-      const axes = document.getElementById('eval-axes').value.trim();
-
-      evals.push({
-        id: 'ev_' + Date.now(),
-        els,
-        date,
-        notes,
-        note20,
-        forts,
-        axes
-  function renderEvalsHistory() {
-    const filterSelect = document.getElementById('eval-filter-els');
-    const statsDiv = document.getElementById('eval-stats-summary');
-    const tbody = document.querySelector('#eval-history-table tbody');
-    if (!filterSelect || !tbody) return;
-
-    let elsList = [];
-    try {
-      const saved = localStorage.getItem('els_collaborateurs');
-      if (saved) elsList = JSON.parse(saved);
-    } catch(e) {}
-
-    const currentFilter = filterSelect.value || 'Tous';
-    filterSelect.innerHTML = `<option value="Tous">Tous les collaborateurs</option>`;
-    elsList.forEach(c => {
-      const name = c.prenom || c.nom || c;
-      const opt = document.createElement('option');
-      opt.value = name;
-      opt.textContent = name;
-      if (name === currentFilter) opt.selected = true;
-      filterSelect.appendChild(opt);
-    });
-
-    let filtered = evals;
-    if (currentFilter !== 'Tous') {
-      filtered = evals.filter(e => e.els === currentFilter);
-    }
-
-    filtered.sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    if (currentFilter !== 'Tous' && filtered.length > 0) {
-      const first = filtered[0].note20;
-      const last = filtered[filtered.length - 1].note20;
-      const diff = (last - first).toFixed(2);
-      const diffStr = diff >= 0 ? `+${diff} pts` : `${diff} pts`;
-      const avg = (filtered.reduce((acc, x) => acc + x.note20, 0) / filtered.length).toFixed(2);
-
-      statsDiv.innerHTML = `
-        <div style="background:#e0f2fe; color:#0369a1; padding:10px 15px; border-radius:6px; font-weight:600; font-size:0.9rem; border:1px solid #bae6fd;">
-          📊 Évolution pour <strong>${escapeHtml(currentFilter)}</strong> : Moyenne globale <strong>${avg} / 20</strong> | Écart 1ère/dernière éval : <strong style="color:${diff >= 0 ? '#166534' : '#991b1b'};">${diffStr}</strong> (${filtered.length} évaluation${filtered.length > 1 ? 's' : ''})
-        </div>
-      `;
-      statsDiv.style.display = 'block';
-    } else {
-      statsDiv.style.display = 'none';
-    }
-
-    tbody.innerHTML = '';
-    if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:15px; color:#64748b;">Aucune évaluation enregistrée pour le critère sélectionné.</td></tr>`;
-    } else {
-      filtered.slice().reverse().forEach(ev => {
-        const tr = document.createElement('tr');
-        tr.style.borderBottom = '1px solid #e2e8f0';
-        tr.innerHTML = `
-          <td style="padding:10px; font-weight:600; color:#475569;">${ev.date}</td>
-          <td style="padding:10px; font-weight:600; color:#1e293b;">${escapeHtml(ev.els)}</td>
-          <td style="padding:10px; font-weight:700; color:#2563eb; font-size:1.05rem;">${ev.note20} / 20</td>
-          <td style="padding:10px; color:#334155; font-size:0.85rem;">
-            F: ${ev.notes.crit_1}/5 | R: ${ev.notes.crit_2}/5 | B: ${ev.notes.crit_3}/5 | Z: ${ev.notes.crit_4}/5 | P: ${ev.notes.crit_5}/5 | A: ${ev.notes.crit_6}/5
-          </td>
-          <td style="padding:10px; color:#475569; font-size:0.85rem;">${escapeHtml(ev.forts || '-')}</td>
-          <td style="padding:10px; color:#475569; font-size:0.85rem;">${escapeHtml(ev.axes || '-')}</td>
-          <td style="padding:10px; text-align:center;">
-            <button data-id="${ev.id}" class="btn-print-eval" style="background:#0f3d66; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem; margin-right:4px;">Imprimer</button>
-            <button data-id="${ev.id}" class="btn-del-eval" style="background:#ef4444; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem;">Suppr</button>
-          </td>
-        `;
-        tbody.appendChild(tr);
-      });
-    }
-
-    tbody.querySelectorAll('.btn-print-eval').forEach(btn => {
-      btn.addEventListener('click', (e) => printSingleEval(e.target.getAttribute('data-id')));
-    });
-
-    tbody.querySelectorAll('.btn-del-eval').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const id = e.target.getAttribute('data-id');
-        evals = evals.filter(x => x.id !== id);
-        saveEvals();
-        renderEvalsHistory();
-      });
-    });
-
-    renderEvalChart(filtered, currentFilter);
-  }
-      });
-      saveEvals();
-      renderEvalsHistory();
-
-      document.getElementById('eval-forts').value = '';
-      document.getElementById('eval-axes').value = '';
-      alert('Fiche d\'évaluation enregistrée avec succès !');
-    });
-  }
-
-  let evalChartInstance = null;
-
-  // Listen to tab switches or storage changes to refresh ELS list dynamically
-  const terrainTabLink = document.querySelector('a[data-tab="terrain"]');
-  if (terrainTabLink) {
-    terrainTabLink.addEventListener('click', () => {
-      populateElsSelect();
-    });
-  }
-
-  window.addEventListener('storage', (e) => {
-    if (e.key === 'els_collaborateurs') {
-      populateElsSelect();
-  function renderEvalChart(filteredData, collaboratorName) {
-    const canvas = document.getElementById('evalChart');
-    if (!canvas || typeof Chart === 'undefined') return;
-
-    if (evalChartInstance) {
-      evalChartInstance.destroy();
-      evalChartInstance = null;
-    }
-
-    if (collaboratorName === 'Tous' || filteredData.length === 0) {
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      return;
-    }
-
-    const labels = filteredData.map(d => d.date);
-    const dataPoints = filteredData.map(d => d.note20);
-
-    evalChartInstance = new Chart(canvas, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [{
-          label: `Note / 20 - ${collaboratorName}`,
-          data: dataPoints,
-          borderColor: '#2563eb',
-          backgroundColor: 'rgba(37, 99, 235, 0.1)',
-          borderWidth: 3,
-          fill: true,
-          tension: 0.2,
-          pointRadius: 5,
-          pointBackgroundColor: '#2563eb'
-        }]
-      },
-      options: {
-        responsive: true,
-        plugins: {
-          legend: { display: true, position: 'top' }
-        },
-        scales: {
-          y: {
-            min: 0,
-            max: 20,
-            ticks: { stepSize: 2 }
-          }
-        }
+      if (saveList(EVALUATIONS_KEY, evaluations)) {
+        strengths.value = '';
+        improvements.value = '';
+        criterionInputs.forEach(input => { input.value = '3'; });
+        updateScore();
+        renderHistory(history.tbody);
       }
     });
-  }
+    evaluationForm.append(evalTop, criteriaGrid, notesGrid, saveEvaluation);
+    const historyHeading = document.createElement('h4');
+    historyHeading.textContent = 'Historique';
+    historyHeading.style.color = '#0f3d66';
+    const history = makeTable(['Collaborateur', 'Date', 'Note globale', 'Points forts', 'Axes d’amélioration']);
+    evaluationPanel.append(evaluationForm, historyHeading, history.wrapper);
+    tab.appendChild(evaluationPanel);
 
-  const filterSelect = document.getElementById('eval-filter-els');
-  if (filterSelect) {
-    filterSelect.addEventListener('change', renderEvalsHistory);
-  }
-
-  const btnExportJson = document.getElementById('btn-export-json');
-  if (btnExportJson) {
-    btnExportJson.addEventListener('click', () => {
-      const jsonStr = JSON.stringify(evals, null, 2);
-      const blob = new Blob([jsonStr], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'historique_evaluations_equipe.json';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    });
-  }
-
-  function printSingleEval(id) {
-    const ev = evals.find(x => x.id === id);
-    if (!ev) return;
-
-    const printWindow = window.open('', '_blank');
-    let html = `
-      <!DOCTYPE html>
-      <html lang="fr">
-      <head>
-        <meta charset="UTF-8">
-        <title>Fiche d'Évaluation - ${escapeHtml(ev.els)} (${ev.date})</title>
-        <style>
-          body { font-family: Arial, sans-serif; margin: 30px; color: #1e293b; }
-          h1 { color: #0f3d66; border-bottom: 2px solid #0f3d66; padding-bottom: 8px; }
-          .meta { font-size: 1.1rem; color: #475569; margin-bottom: 20px; font-weight: 600; }
-          table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 20px; }
-          th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; font-size: 0.95rem; }
-          th { background: #f1f4f8; color: #0f3d66; }
-          .score-box { background: #e0f2fe; color: #0369a1; padding: 15px; border-radius: 8px; font-size: 1.2rem; font-weight: bold; text-align: center; margin-bottom: 20px; border: 1px solid #bae6fd; }
-          .comments { background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
-          .footer { margin-top: 40px; font-size: 0.9rem; color: #64748b; display: flex; justify-content: space-between; }
-          @media print { button { display: none; } }
-        </style>
-      </head>
-      <body>
-        <h1>⭐ Fiche d'Évaluation Collaborateur ELS</h1>
-        <div class="meta">Collaborateur : ${escapeHtml(ev.els)} &nbsp;|&nbsp; Date : ${ev.date}</div>
-        
-        <div class="score-box">
-          Note Globale : ${ev.note20} / 20
-        </div>
-
-        <table>
-          <thead>
-            <tr>
-              <th>Critère d'évaluation</th>
-              <th style="width:120px; text-align:center;">Note (/5)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>1. Qualité facing & propreté</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_1} / 5</td></tr>
-            <tr><td>2. Rotation DLC & anti-casse</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_2} / 5</td></tr>
-            <tr><td>3. Fiabilité balisage & prix</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_3} / 5</td></tr>
-            <tr><td>4. Rangement & tenue de la réserve</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_4} / 5</td></tr>
-            <tr><td>5. Productivité & respect des temps</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_5} / 5</td></tr>
-            <tr><td>6. Autonomie & accueil client</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_6} / 5</td></tr>
-          </tbody>
-        </table>
-
-        <div class="comments">
-          <p><strong>Points forts :</strong> ${escapeHtml(ev.forts || 'Aucun renseigné')}</p>
-          <p style="margin-top:10px;"><strong>Axes d'amélioration :</strong> ${escapeHtml(ev.axes || 'Aucun renseigné')}</p>
-        </div>
-
-        <div class="footer">
-          <span>Chef de Rayon - Gestion Terrain</span>
-          <span>Signature Manager : _______________________ &nbsp;&nbsp;&nbsp;&nbsp; Signature ELS : _______________________</span>
-        </div>
-        <script>window.onload = function() { window.print(); }</script>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(html);
-    printWindow.document.close();
-  }
-
-  populateEvalElsSelect();
-  renderEvalsHistory();
-  updateLiveNote20();
-    }
-  });
-
-  // Also hook into global click events if tabs are switched via app.js
-  document.querySelectorAll('#tabs a').forEach(tab => {
-    tab.addEventListener('click', () => {
-      if (tab.getAttribute('data-tab') === 'terrain') {
-        populateElsSelect();
+    renderCollaborators();
+    renderTasks(tasks.tbody);
+    renderAgreements(agreements.tbody, total);
+    renderHistory(history.tbody);
+    window.addEventListener('storage', event => {
+      if (!event.key || ['els_collaborateurs', 'equipe', 'team', 'collaborateurs', 'staff', 'employes'].includes(event.key)) {
+        renderCollaborators();
       }
+      if (!event.key || event.key === TASKS_KEY) renderTasks(tasks.tbody);
+      if (!event.key || event.key === AGREEMENTS_KEY) renderAgreements(agreements.tbody, total);
+      if (!event.key || event.key === EVALUATIONS_KEY) renderHistory(history.tbody);
     });
-  });
-});
+  }
+
+  function init() {
+    const tabs = Array.from(document.querySelectorAll('section#tab-terrain'));
+    const terrainTab = tabs[0];
+    if (!terrainTab) return;
+    cleanDuplicates(terrainTab);
+    buildTerrainTab(terrainTab);
+  }
+
+  if (!window.__pilotageTerrainInitRegistered) {
+    window.__pilotageTerrainInitRegistered = true;
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+    else init();
+  }
+})();
