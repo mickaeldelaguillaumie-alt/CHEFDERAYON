@@ -178,6 +178,31 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   const btnAddTask = document.getElementById('btn-add-task');
+  // --- SECTION 3: FICHE D'ÉVALUATION ---
+  const STORAGE_KEY_EVALS = 'chef_rayon_terrain_evals';
+  let evals = JSON.parse(localStorage.getItem(STORAGE_KEY_EVALS)) || [];
+  function saveEvals() { localStorage.setItem(STORAGE_KEY_EVALS, JSON.stringify(evals)); }
+
+  function populateEvalElsSelect() {
+    const sel = document.getElementById('eval-els');
+    if (!sel) return;
+    let elsList = [];
+    try { const saved = localStorage.getItem('els_collaborateurs'); if (saved) elsList = JSON.parse(saved); } catch(e) {}
+    const currentVal = sel.value;
+    sel.innerHTML = '';
+    if (!elsList.length) {
+      sel.innerHTML = `<option value="">Aucun collaborateur (onglet 4)</option>`;
+      sel.disabled = true; return;
+    }
+    sel.disabled = false;
+    elsList.forEach(c => {
+      const name = c.prenom || c.nom || c;
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      if (name === currentVal) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  }
   if (btnAddTask) {
     btnAddTask.addEventListener('click', () => {
       const els = document.getElementById('terrain-els').value;
@@ -323,6 +348,193 @@ document.addEventListener('DOMContentLoaded', () => {
   populateElsSelect();
   renderTasks();
   renderAccords();
+  // 3. Fiche d'Évaluation Collaborateur
+  const STORAGE_KEY_EVALS = 'chef_rayon_terrain_evals';
+  let evals = JSON.parse(localStorage.getItem(STORAGE_KEY_EVALS)) || [];
+
+  function saveEvals() {
+    localStorage.setItem(STORAGE_KEY_EVALS, JSON.stringify(evals));
+  }
+
+  function populateEvalElsSelect() {
+    const sel = document.getElementById('eval-els');
+    if (!sel) return;
+    let elsList = [];
+    try {
+      const saved = localStorage.getItem('els_collaborateurs');
+      if (saved) elsList = JSON.parse(saved);
+    } catch(e) {}
+
+    sel.innerHTML = '';
+    if (!elsList.length) {
+      sel.innerHTML = `<option value="">Aucun collaborateur (onglet 4)</option>`;
+      sel.disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    elsList.forEach(c => {
+      const name = c.prenom || c.nom || c;
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    });
+  }
+
+  const evalDateInput = document.getElementById('eval-date');
+  if (evalDateInput && !evalDateInput.value) {
+    evalDateInput.value = new Date().toISOString().split('T')[0];
+  }
+
+  const criteriaIds = ['crit-1', 'crit-2', 'crit-3', 'crit-4', 'crit-5', 'crit-6'];
+  const note20Span = document.getElementById('eval-note-20');
+
+  function updateLiveNote20() {
+    let sum = 0;
+    criteriaIds.forEach(id => {
+      const input = document.getElementById(id);
+      sum += input ? (parseFloat(input.value) || 3) : 3;
+    });
+    const note20 = (sum / 30) * 20;
+    if (note20Span) {
+      note20Span.textContent = note20.toFixed(2) + ' / 20';
+    }
+  }
+
+  criteriaIds.forEach(id => {
+    const input = document.getElementById(id);
+    if (input) {
+      input.addEventListener('input', updateLiveNote20);
+    }
+  });
+  const btnSaveEval = document.getElementById('btn-save-eval');
+  if (btnSaveEval) {
+    btnSaveEval.addEventListener('click', () => {
+      const els = document.getElementById('eval-els').value;
+      const date = document.getElementById('eval-date').value || new Date().toISOString().split('T')[0];
+      if (!els) {
+        alert('Veuillez sélectionner un collaborateur valide.');
+        return;
+      }
+
+      const notes = {};
+      let sum = 0;
+      criteriaIds.forEach((id, idx) => {
+        const val = parseFloat(document.getElementById(id).value) || 3;
+        notes[`crit_${idx+1}`] = val;
+        sum += val;
+      });
+
+      const note20 = parseFloat(((sum / 30) * 20).toFixed(2));
+      const forts = document.getElementById('eval-forts').value.trim();
+      const axes = document.getElementById('eval-axes').value.trim();
+
+      evals.push({
+        id: 'ev_' + Date.now(),
+        els,
+        date,
+        notes,
+        note20,
+        forts,
+        axes
+  function renderEvalsHistory() {
+    const filterSelect = document.getElementById('eval-filter-els');
+    const statsDiv = document.getElementById('eval-stats-summary');
+    const tbody = document.querySelector('#eval-history-table tbody');
+    if (!filterSelect || !tbody) return;
+
+    let elsList = [];
+    try {
+      const saved = localStorage.getItem('els_collaborateurs');
+      if (saved) elsList = JSON.parse(saved);
+    } catch(e) {}
+
+    const currentFilter = filterSelect.value || 'Tous';
+    filterSelect.innerHTML = `<option value="Tous">Tous les collaborateurs</option>`;
+    elsList.forEach(c => {
+      const name = c.prenom || c.nom || c;
+      const opt = document.createElement('option');
+      opt.value = name;
+      opt.textContent = name;
+      if (name === currentFilter) opt.selected = true;
+      filterSelect.appendChild(opt);
+    });
+
+    let filtered = evals;
+    if (currentFilter !== 'Tous') {
+      filtered = evals.filter(e => e.els === currentFilter);
+    }
+
+    filtered.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+    if (currentFilter !== 'Tous' && filtered.length > 0) {
+      const first = filtered[0].note20;
+      const last = filtered[filtered.length - 1].note20;
+      const diff = (last - first).toFixed(2);
+      const diffStr = diff >= 0 ? `+${diff} pts` : `${diff} pts`;
+      const avg = (filtered.reduce((acc, x) => acc + x.note20, 0) / filtered.length).toFixed(2);
+
+      statsDiv.innerHTML = `
+        <div style="background:#e0f2fe; color:#0369a1; padding:10px 15px; border-radius:6px; font-weight:600; font-size:0.9rem; border:1px solid #bae6fd;">
+          📊 Évolution pour <strong>${escapeHtml(currentFilter)}</strong> : Moyenne globale <strong>${avg} / 20</strong> | Écart 1ère/dernière éval : <strong style="color:${diff >= 0 ? '#166534' : '#991b1b'};">${diffStr}</strong> (${filtered.length} évaluation${filtered.length > 1 ? 's' : ''})
+        </div>
+      `;
+      statsDiv.style.display = 'block';
+    } else {
+      statsDiv.style.display = 'none';
+    }
+
+    tbody.innerHTML = '';
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:15px; color:#64748b;">Aucune évaluation enregistrée pour le critère sélectionné.</td></tr>`;
+    } else {
+      filtered.slice().reverse().forEach(ev => {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid #e2e8f0';
+        tr.innerHTML = `
+          <td style="padding:10px; font-weight:600; color:#475569;">${ev.date}</td>
+          <td style="padding:10px; font-weight:600; color:#1e293b;">${escapeHtml(ev.els)}</td>
+          <td style="padding:10px; font-weight:700; color:#2563eb; font-size:1.05rem;">${ev.note20} / 20</td>
+          <td style="padding:10px; color:#334155; font-size:0.85rem;">
+            F: ${ev.notes.crit_1}/5 | R: ${ev.notes.crit_2}/5 | B: ${ev.notes.crit_3}/5 | Z: ${ev.notes.crit_4}/5 | P: ${ev.notes.crit_5}/5 | A: ${ev.notes.crit_6}/5
+          </td>
+          <td style="padding:10px; color:#475569; font-size:0.85rem;">${escapeHtml(ev.forts || '-')}</td>
+          <td style="padding:10px; color:#475569; font-size:0.85rem;">${escapeHtml(ev.axes || '-')}</td>
+          <td style="padding:10px; text-align:center;">
+            <button data-id="${ev.id}" class="btn-print-eval" style="background:#0f3d66; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem; margin-right:4px;">Imprimer</button>
+            <button data-id="${ev.id}" class="btn-del-eval" style="background:#ef4444; color:#fff; border:none; padding:4px 8px; border-radius:4px; cursor:pointer; font-size:0.8rem;">Suppr</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    tbody.querySelectorAll('.btn-print-eval').forEach(btn => {
+      btn.addEventListener('click', (e) => printSingleEval(e.target.getAttribute('data-id')));
+    });
+
+    tbody.querySelectorAll('.btn-del-eval').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const id = e.target.getAttribute('data-id');
+        evals = evals.filter(x => x.id !== id);
+        saveEvals();
+        renderEvalsHistory();
+      });
+    });
+
+    renderEvalChart(filtered, currentFilter);
+  }
+      });
+      saveEvals();
+      renderEvalsHistory();
+
+      document.getElementById('eval-forts').value = '';
+      document.getElementById('eval-axes').value = '';
+      alert('Fiche d\'évaluation enregistrée avec succès !');
+    });
+  }
+
+  let evalChartInstance = null;
 
   // Listen to tab switches or storage changes to refresh ELS list dynamically
   const terrainTabLink = document.querySelector('a[data-tab="terrain"]');
@@ -335,6 +547,147 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('storage', (e) => {
     if (e.key === 'els_collaborateurs') {
       populateElsSelect();
+  function renderEvalChart(filteredData, collaboratorName) {
+    const canvas = document.getElementById('evalChart');
+    if (!canvas || typeof Chart === 'undefined') return;
+
+    if (evalChartInstance) {
+      evalChartInstance.destroy();
+      evalChartInstance = null;
+    }
+
+    if (collaboratorName === 'Tous' || filteredData.length === 0) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+
+    const labels = filteredData.map(d => d.date);
+    const dataPoints = filteredData.map(d => d.note20);
+
+    evalChartInstance = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: `Note / 20 - ${collaboratorName}`,
+          data: dataPoints,
+          borderColor: '#2563eb',
+          backgroundColor: 'rgba(37, 99, 235, 0.1)',
+          borderWidth: 3,
+          fill: true,
+          tension: 0.2,
+          pointRadius: 5,
+          pointBackgroundColor: '#2563eb'
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { display: true, position: 'top' }
+        },
+        scales: {
+          y: {
+            min: 0,
+            max: 20,
+            ticks: { stepSize: 2 }
+          }
+        }
+      }
+    });
+  }
+
+  const filterSelect = document.getElementById('eval-filter-els');
+  if (filterSelect) {
+    filterSelect.addEventListener('change', renderEvalsHistory);
+  }
+
+  const btnExportJson = document.getElementById('btn-export-json');
+  if (btnExportJson) {
+    btnExportJson.addEventListener('click', () => {
+      const jsonStr = JSON.stringify(evals, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'historique_evaluations_equipe.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  function printSingleEval(id) {
+    const ev = evals.find(x => x.id === id);
+    if (!ev) return;
+
+    const printWindow = window.open('', '_blank');
+    let html = `
+      <!DOCTYPE html>
+      <html lang="fr">
+      <head>
+        <meta charset="UTF-8">
+        <title>Fiche d'Évaluation - ${escapeHtml(ev.els)} (${ev.date})</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 30px; color: #1e293b; }
+          h1 { color: #0f3d66; border-bottom: 2px solid #0f3d66; padding-bottom: 8px; }
+          .meta { font-size: 1.1rem; color: #475569; margin-bottom: 20px; font-weight: 600; }
+          table { width: 100%; border-collapse: collapse; margin-top: 15px; margin-bottom: 20px; }
+          th, td { border: 1px solid #cbd5e1; padding: 10px; text-align: left; font-size: 0.95rem; }
+          th { background: #f1f4f8; color: #0f3d66; }
+          .score-box { background: #e0f2fe; color: #0369a1; padding: 15px; border-radius: 8px; font-size: 1.2rem; font-weight: bold; text-align: center; margin-bottom: 20px; border: 1px solid #bae6fd; }
+          .comments { background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+          .footer { margin-top: 40px; font-size: 0.9rem; color: #64748b; display: flex; justify-content: space-between; }
+          @media print { button { display: none; } }
+        </style>
+      </head>
+      <body>
+        <h1>⭐ Fiche d'Évaluation Collaborateur ELS</h1>
+        <div class="meta">Collaborateur : ${escapeHtml(ev.els)} &nbsp;|&nbsp; Date : ${ev.date}</div>
+        
+        <div class="score-box">
+          Note Globale : ${ev.note20} / 20
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Critère d'évaluation</th>
+              <th style="width:120px; text-align:center;">Note (/5)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1. Qualité facing & propreté</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_1} / 5</td></tr>
+            <tr><td>2. Rotation DLC & anti-casse</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_2} / 5</td></tr>
+            <tr><td>3. Fiabilité balisage & prix</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_3} / 5</td></tr>
+            <tr><td>4. Rangement & tenue de la réserve</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_4} / 5</td></tr>
+            <tr><td>5. Productivité & respect des temps</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_5} / 5</td></tr>
+            <tr><td>6. Autonomie & accueil client</td><td style="text-align:center; font-weight:bold;">${ev.notes.crit_6} / 5</td></tr>
+          </tbody>
+        </table>
+
+        <div class="comments">
+          <p><strong>Points forts :</strong> ${escapeHtml(ev.forts || 'Aucun renseigné')}</p>
+          <p style="margin-top:10px;"><strong>Axes d'amélioration :</strong> ${escapeHtml(ev.axes || 'Aucun renseigné')}</p>
+        </div>
+
+        <div class="footer">
+          <span>Chef de Rayon - Gestion Terrain</span>
+          <span>Signature Manager : _______________________ &nbsp;&nbsp;&nbsp;&nbsp; Signature ELS : _______________________</span>
+        </div>
+        <script>window.onload = function() { window.print(); }</script>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.write(html);
+    printWindow.document.close();
+  }
+
+  populateEvalElsSelect();
+  renderEvalsHistory();
+  updateLiveNote20();
     }
   });
 
