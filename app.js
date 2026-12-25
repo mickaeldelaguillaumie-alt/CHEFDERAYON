@@ -1,7 +1,7 @@
-const KEYS = ['ean','libelle','famille','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','facings','modeLivraison','colisPalette'];
+const KEYS = ['ean','libelle','famille','pa','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','profondeur','facings','modeLivraison','colisPalette'];
 
 // Extended keys if photo is present
-const KEYS_EXTENDED = ['photo', 'ean','libelle','famille','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','facings','modeLivraison','colisPalette'];
+const KEYS_EXTENDED = ['photo', 'ean','libelle','famille','pa','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','profondeur','facings','modeLivraison','colisPalette'];
 
 let products = JSON.parse(localStorage.getItem('produits')) || [];
 const eanPhotoFetchInProgress = new Set();
@@ -143,9 +143,25 @@ function largeurDepuisDimensions(produit) {
 }
 
 async function fetchPhotoForEAN(ean) {
+  const fields = [
+    'image_front_small_url',
+    'image_front_url',
+    'image_url',
+    'product_name',
+    'quantity',
+    'product_dimensions',
+    'dimensions',
+    'packaging_dimensions',
+    'width_cm',
+    'width_mm',
+    'packaging_width',
+    'product_width',
+    'width',
+    'width_unit'
+  ].join(',');
   const endpoints = [
-    `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json`,
-    `https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(ean)}.json`
+    `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${encodeURIComponent(fields)}`,
+    `https://world.openbeautyfacts.org/api/v2/product/${encodeURIComponent(ean)}.json?fields=${encodeURIComponent(fields)}`
   ];
   const result = { photo: '', productData: [] };
   for (const endpoint of endpoints) {
@@ -155,9 +171,12 @@ async function fetchPhotoForEAN(ean) {
       const data = await response.json();
       if (data.status !== 1 || !data.product) continue;
       result.productData.push(data.product);
-      if (!result.photo) {
-        const photo = data.product.image_front_small_url || data.product.image_url;
-        if (typeof photo === 'string' && photo.trim()) result.photo = photo.trim();
+      const photo = data.product.image_front_small_url
+        || data.product.image_front_url
+        || data.product.image_url;
+      if (typeof photo === 'string' && photo.trim()) {
+        result.photo = photo.trim();
+        break;
       }
     } catch (error) {
       console.warn(`Récupération des données impossible pour l'EAN ${ean}.`, error);
@@ -166,19 +185,26 @@ async function fetchPhotoForEAN(ean) {
   return result;
 }
 
-async function autoFetchPhotosEAN() {
-  const missingPhotos = products.filter(product => {
-    const ean = String(product.ean == null ? '' : product.ean).trim();
+async function autoFetchPhotosEAN(options = {}) {
+  const forcePhotos = options.forcePhotos === true;
+  const candidates = new Map();
+  products.forEach(product => {
+    const cleanEan = String(product.ean || '').replace(/\D/g, '');
     const width = Number(product.largeur);
     const missingWidth = product.largeur == null || product.largeur === '' || !Number.isFinite(width) || width === 0;
-    return /^\d{8,}$/.test(ean) && (!product.photo || missingWidth) && !eanPhotoFetchInProgress.has(ean);
+    if (/^\d{8,}$/.test(cleanEan)
+      && (forcePhotos || !product.photo || missingWidth)
+      && !eanPhotoFetchInProgress.has(cleanEan)
+      && !candidates.has(cleanEan)) {
+      candidates.set(cleanEan, product);
+    }
   });
+  const missingPhotos = Array.from(candidates, ([ean, product]) => ({ ean, product }));
 
   for (let start = 0; start < missingPhotos.length; start += 5) {
     const batch = missingPhotos.slice(start, start + 5);
-    batch.forEach(product => eanPhotoFetchInProgress.add(String(product.ean).trim()));
-    const results = await Promise.all(batch.map(async product => {
-      const ean = String(product.ean).trim();
+    batch.forEach(({ ean }) => eanPhotoFetchInProgress.add(ean));
+    const results = await Promise.all(batch.map(async ({ ean }) => {
       try {
         return { ean, data: await fetchPhotoForEAN(ean) };
       } finally {
@@ -188,9 +214,11 @@ async function autoFetchPhotosEAN() {
 
     let updated = false;
     results.forEach(result => {
-      const currentProduct = products.find(product => String(product.ean == null ? '' : product.ean).trim() === result.ean);
+      const currentProduct = products.find(product =>
+        String(product.ean || '').replace(/\D/g, '') === result.ean
+      );
       if (!currentProduct) return;
-      if (!currentProduct.photo && result.data.photo) {
+      if ((forcePhotos || !currentProduct.photo) && result.data.photo) {
         currentProduct.photo = result.data.photo;
         updated = true;
       }
@@ -220,22 +248,61 @@ async function autoFetchPhotosEAN() {
 
 document.getElementById('search').addEventListener('input', e => render(e.target.value));
 
+const loadEanPhotosButton = document.createElement('button');
+loadEanPhotosButton.type = 'button';
+loadEanPhotosButton.textContent = '🖼️ Charger Photos EAN';
+loadEanPhotosButton.style.cssText = 'margin:8px 0; padding:9px 14px; border:0; border-radius:6px; color:#fff; background:#2563eb; font-weight:700; cursor:pointer;';
+loadEanPhotosButton.addEventListener('click', () => {
+  autoFetchPhotosEAN({ forcePhotos: true });
+});
+const productsTable = document.getElementById('products-table');
+if (productsTable && productsTable.parentElement) {
+  productsTable.parentElement.insertBefore(loadEanPhotosButton, productsTable);
+} else {
+  console.error('Impossible d’ajouter le bouton de chargement des photos EAN : tableau produits introuvable.');
+}
+
 const EXAMPLE = [
-  {ean:'3270190000001',libelle:'Lait demi-écrémé 1L',famille:'Produits laitiers',prix:0.89,marge:18,pcb:6,ventesHebdo:450,ventesCatalogue:400,largeur:7,facings:4,modeLivraison:'Palette',colisPalette:60},
-  {ean:'3270190000002',libelle:'Baguette de tradition',famille:'Boulangerie',prix:1.10,marge:22,pcb:1,ventesHebdo:2000,ventesCatalogue:1800,largeur:28,facings:6,modeLivraison:'Colis',colisPalette:60},
-  {ean:'3270190000003',libelle:'Jambon cuit tranché 200g',famille:'Charcuterie',prix:2.45,marge:30,pcb:8,ventesHebdo:150,ventesCatalogue:140,largeur:5,facings:3,modeLivraison:'Colis',colisPalette:60},
-  {ean:'3270190000004',libelle:'Coca-Cola 1.5L',famille:'Boissons',prix:1.99,marge:25,pcb:6,ventesHebdo:320,ventesCatalogue:300,largeur:9,facings:4,modeLivraison:'Palette',colisPalette:60},
-  {ean:'3270190000005',libelle:'Pâtes 500g',famille:'Épicerie',prix:0.95,marge:28,pcb:24,ventesHebdo:280,ventesCatalogue:250,largeur:4,facings:3,modeLivraison:'Colis',colisPalette:60},
-  {ean:'3270190000006',libelle:'Pommes de terre 2kg',famille:'Fruits & légumes',prix:1.79,marge:15,pcb:10,ventesHebdo:180,ventesCatalogue:160,largeur:6,facings:3,modeLivraison:'Palette',colisPalette:50},
-  {ean:'3270190000007',libelle:'Fromage Emmental 300g',famille:'Produits laitiers',prix:4.20,marge:35,pcb:12,ventesHebdo:90,ventesCatalogue:85,largeur:5,facings:2,modeLivraison:'Colis',colisPalette:60},
-  {ean:'3270190000008',libelle:'Escalope de poulet 300g',famille:'Boucherie',prix:5.90,marge:40,pcb:10,ventesHebdo:110,ventesCatalogue:100,largeur:5,facings:3,modeLivraison:'Colis',colisPalette:60},
-  {ean:'3270190000009',libelle:'Yaourt nature 4x125g',famille:'Produits laitiers',prix:1.35,marge:20,pcb:6,ventesHebdo:220,ventesCatalogue:200,largeur:4,facings:3,modeLivraison:'Palette',colisPalette:80},
-  {ean:'3270190000010',libelle:'Café moulu 250g',famille:'Épicerie',prix:3.75,marge:32,pcb:20,ventesHebdo:75,ventesCatalogue:70,largeur:3,facings:2,modeLivraison:'Colis',colisPalette:60}
+  {ean:'3274080005003',libelle:'Eau Minérale Cristaline 6x1.5L',famille:'Liquides - Eaux',pa:1.45,prix:1.95,ventesHebdo:210,pcb:1,colisPalette:84,largeur:27,profondeur:18,modeLivraison:'Palette'},
+  {ean:'3068320115160',libelle:'Eau Gazeuse Perrier 6x1L',famille:'Liquides - Eaux',pa:3.40,prix:4.65,ventesHebdo:95,pcb:1,colisPalette:72,largeur:26,profondeur:18,modeLivraison:'Palette'},
+  {ean:'5449000000996',libelle:'Cola Coca-Cola 6x1.5L',famille:'Liquides - Softs',pa:6.40,prix:8.50,ventesHebdo:130,pcb:1,colisPalette:60,largeur:27,profondeur:18,modeLivraison:'Palette'},
+  {ean:'3124480191182',libelle:'Orangina Pack 6x1.5L',famille:'Liquides - Softs',pa:5.90,prix:7.90,ventesHebdo:75,pcb:1,colisPalette:60,largeur:27,profondeur:18,modeLivraison:'Palette'},
+  {ean:'3502110009449',libelle:"Pur Jus d'Orange Tropicana 1L",famille:'Liquides - Jus',pa:1.85,prix:2.89,ventesHebdo:54,pcb:6,colisPalette:80,largeur:9,profondeur:9,modeLivraison:'Colis'},
+  {ean:'3092718637033',libelle:'Sirop Teisseire Menthe 75cl',famille:'Liquides - Sirops',pa:2.45,prix:3.85,ventesHebdo:48,pcb:6,colisPalette:80,largeur:8,profondeur:8,modeLivraison:'Colis'},
+  {ean:'3119780259625',libelle:'Bière Blonde Heineken 20x25cl',famille:'Liquides - Bières',pa:10.20,prix:13.90,ventesHebdo:85,pcb:1,colisPalette:48,largeur:32,profondeur:25,modeLivraison:'Palette'},
+  {ean:'3080216052762',libelle:'Bière 1664 Blonde 12x25cl',famille:'Liquides - Bières',pa:6.80,prix:9.50,ventesHebdo:52,pcb:1,colisPalette:60,largeur:24,profondeur:18,modeLivraison:'Colis'},
+  {ean:'3254381020304',libelle:'Rosé Côtes de Provence AOC 75cl',famille:'Liquides - Vins & Rosés',pa:4.30,prix:6.90,ventesHebdo:72,pcb:6,colisPalette:75,largeur:8,profondeur:8,modeLivraison:'Colis'},
+  {ean:'3185370729977',libelle:'Champagne Brut Grande Marque 75cl',famille:'Liquides - Champagnes',pa:18.50,prix:26.90,ventesHebdo:24,pcb:6,colisPalette:60,largeur:9,profondeur:9,modeLivraison:'Colis'},
+  {ean:'5000299223017',libelle:'Whisky Écossais 70cl',famille:'Liquides - Spiritueux',pa:11.40,prix:15.90,ventesHebdo:30,pcb:6,colisPalette:70,largeur:9,profondeur:8,modeLivraison:'Colis'},
+  {ean:'3168930010265',libelle:"Chips Lay's Nature Familiale 250g",famille:'Épicerie - Apéritif',pa:1.35,prix:2.25,ventesHebdo:75,pcb:15,colisPalette:40,largeur:18,profondeur:10,modeLivraison:'Colis'},
+  {ean:'3017760000109',libelle:'Biscuits Apéritif Tuc Original 3x100g',famille:'Épicerie - Apéritif',pa:1.65,prix:2.69,ventesHebdo:60,pcb:12,colisPalette:60,largeur:16,profondeur:6,modeLivraison:'Colis'},
+  {ean:'3250391234561',libelle:'Tapenade Noire Provence 180g',famille:'Épicerie - Provence',pa:2.10,prix:3.65,ventesHebdo:36,pcb:12,colisPalette:90,largeur:7,profondeur:7,modeLivraison:'Colis'},
+  {ean:'3038350013101',libelle:'Pâtes Penne Rigate Panzani 500g',famille:'Épicerie - Pâtes & Riz',pa:0.72,prix:1.25,ventesHebdo:90,pcb:18,colisPalette:55,largeur:11,profondeur:7,modeLivraison:'Colis'},
+  {ean:'3038352880305',libelle:'Sauce Tomate Basilic 400g',famille:'Épicerie - Condiments',pa:1.15,prix:1.95,ventesHebdo:60,pcb:12,colisPalette:72,largeur:8,profondeur:8,modeLivraison:'Colis'},
+  {ean:'3046920029759',libelle:"Huile d'Olive Vierge Extra 1L",famille:'Épicerie - Huiles',pa:6.20,prix:9.40,ventesHebdo:42,pcb:6,colisPalette:80,largeur:9,profondeur:9,modeLivraison:'Colis'},
+  {ean:'3017620422003',libelle:'Pâte à Tartiner Nutella 750g',famille:'Épicerie - Petit-Déjeuner',pa:3.20,prix:4.95,ventesHebdo:60,pcb:12,colisPalette:60,largeur:11,profondeur:9,modeLivraison:'Colis'},
+  {ean:'3155251205319',libelle:'Café Moulu Carte Noire 2x250g',famille:'Épicerie - Petit-Déjeuner',pa:4.10,prix:6.35,ventesHebdo:48,pcb:12,colisPalette:50,largeur:14,profondeur:8,modeLivraison:'Colis'},
+  {ean:'3045320001570',libelle:'Confiture Fraise Bonne Maman 370g',famille:'Épicerie - Petit-Déjeuner',pa:1.65,prix:2.65,ventesHebdo:48,pcb:12,colisPalette:75,largeur:8,profondeur:8,modeLivraison:'Colis'},
+  {ean:'7622210449283',libelle:'Biscuits Prince Chocolat 300g',famille:'Épicerie - Biscuits',pa:1.15,prix:1.89,ventesHebdo:72,pcb:18,colisPalette:50,largeur:15,profondeur:6,modeLivraison:'Colis'},
+  {ean:'3046920022651',libelle:'Tablette Chocolat Noir Lindt 70%',famille:'Épicerie - Chocolats',pa:1.45,prix:2.39,ventesHebdo:60,pcb:20,colisPalette:80,largeur:9,profondeur:2,modeLivraison:'Colis'},
+  {ean:'3083680085304',libelle:'Maïs Doux Bonduelle 3x140g',famille:'Épicerie - Conserves',pa:1.75,prix:2.79,ventesHebdo:48,pcb:12,colisPalette:65,largeur:21,profondeur:7,modeLivraison:'Colis'},
+  {ean:'3014260284923',libelle:'Essuie-Tout Okay Pack 12 Rouleaux',famille:'DPH - Papier',pa:4.90,prix:7.50,ventesHebdo:65,pcb:1,colisPalette:36,largeur:28,profondeur:22,modeLivraison:'Colis'},
+  {ean:'3160040112345',libelle:'Papier Toilette Lotus 18 Rouleaux',famille:'DPH - Papier',pa:5.40,prix:8.40,ventesHebdo:58,pcb:1,colisPalette:32,largeur:30,profondeur:22,modeLivraison:'Colis'},
+  {ean:'8001090203045',libelle:'Lessive Liquide Ariel 3L',famille:'DPH - Lessives',pa:6.80,prix:10.90,ventesHebdo:44,pcb:4,colisPalette:48,largeur:16,profondeur:12,modeLivraison:'Colis'},
+  {ean:'3045200123456',libelle:'Spray Nettoyant Désinfectant 750ml',famille:'DPH - Entretien',pa:1.85,prix:3.15,ventesHebdo:48,pcb:12,colisPalette:65,largeur:10,profondeur:6,modeLivraison:'Colis'},
+  {ean:'8710908123456',libelle:'Liquide Vaisselle Paic Citron 750ml',famille:'DPH - Entretien',pa:1.25,prix:2.15,ventesHebdo:48,pcb:12,colisPalette:70,largeur:9,profondeur:6,modeLivraison:'Colis'},
+  {ean:'3574661234567',libelle:'Lait Solaire Mixa SPF50 200ml',famille:'DPH - Solaire',pa:7.20,prix:12.90,ventesHebdo:36,pcb:6,colisPalette:80,largeur:7,profondeur:5,modeLivraison:'Colis'},
+  {ean:'3600550987654',libelle:'Gel Douche Dop Surgras 250ml',famille:'DPH - Hygiène',pa:1.35,prix:2.35,ventesHebdo:60,pcb:12,colisPalette:85,largeur:7,profondeur:5,modeLivraison:'Colis'},
+  {ean:'3014260876543',libelle:'Dentifrice Signal Protection 2x75ml',famille:'DPH - Hygiène',pa:1.75,prix:2.95,ventesHebdo:48,pcb:12,colisPalette:90,largeur:12,profondeur:4,modeLivraison:'Colis'},
+  {ean:'3560070112233',libelle:'Déodorant Spray Homme/Femme 200ml',famille:'DPH - Hygiène',pa:2.15,prix:3.65,ventesHebdo:48,pcb:12,colisPalette:90,largeur:5,profondeur:5,modeLivraison:'Colis'}
 ];
 
 document.getElementById('btn-example').addEventListener('click', () => {
   products = EXAMPLE.map(r => {
     const p = {...r};
+    p.ventesCatalogue = p.ventesHebdo;
+    p.facings = 2;
+    p.marge = p.prix > 0 ? Math.round((p.prix - p.pa) / p.prix * 100) : 0;
     if (p.colisPalette == null || p.colisPalette <= 0) {
       const fam = (p.famille || '').toLowerCase();
       p.colisPalette = (fam.includes('boisson') || fam.includes('liquide')) ? 40 : 60;
@@ -243,7 +310,7 @@ document.getElementById('btn-example').addEventListener('click', () => {
     return p;
   });
   save();
-  autoFetchPhotosEAN();
+  autoFetchPhotosEAN({ forcePhotos: true });
 });
 
 document.getElementById('btn-import').addEventListener('click', () => {
