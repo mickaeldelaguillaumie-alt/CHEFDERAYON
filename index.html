@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chef de Rayon - Gestion</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+// Universal Mobile & Desktop Tab Navigation Script
+document.addEventListener('DOMContentLoaded', () => {
+  const tabsNav = document.getElementById('tabs');
+  if (!tabsNav) return;
+
+  const handleTabSwitch = (e) => {
+    const a = e.target.closest('a');
+    if (!a || !a.dataset.tab) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const targetTabId = 'tab-' + a.dataset.tab;
+
+    // Update active class on nav links
+    tabsNav.querySelectorAll('a').forEach(link => link.classList.remove('active'));
+    a.classList.add('active');
+
+    // Hide all tab sections, show selected one
+    document.querySelectorAll('.tab').forEach(section => {
+      section.style.display = 'none';
+    });
+
+    const targetSection = document.getElementById(targetTabId);
+    if (targetSection) {
+      targetSection.style.display = 'block';
+    }
+  };
+
+  tabsNav.addEventListener('click', handleTabSwitch);
+  tabsNav.addEventListener('touchend', handleTabSwitch);
+
+  // Ensure initial tab is visible
+  const activeLink = tabsNav.querySelector('a.active') || tabsNav.querySelector('a');
+  if (activeLink && activeLink.dataset.tab) {
+    const initialSection = document.getElementById('tab-' + activeLink.dataset.tab);
+    if (initialSection) {
+      initialSection.style.display = 'block';
+    }
+  }
+});
+</script>
+<style>
+:root {
+  --bg-app: #f1f5f9;
+  --bg-card: #ffffff;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --primary: #1d4ed8;
+  --primary-hover: #1e40af;
+  --border-color: #e2e8f0;
+  --radius-card: 12px;
+  --radius-sm: 8px;
+  --shadow-card: 0 4px 12px rgba(15, 23, 42, 0.06);
+  --transition: all 0.2s ease-in-out;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  padding: 2rem;
+  line-height: 1.5;
+}
+
+header {
+  background: linear-gradient(135deg, #0f172a, #1e3a8a);
+  color: #ffffff;
+  padding: 1.5rem 2rem;
+  border-radius: var(--radius-card);
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.2);
+  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+}
+
+#tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+#tabs a {
+  padding: 0.5rem 1rem;
+  text-decoration: none;
+  color: #94a3b8;
+  font-weight: 500;
+  font-size: 0.9rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.05);
+  transition: var(--transition);
+  border-bottom: none !important;
+}
+
+#tabs a:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+#tabs a.active {
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(29, 78, 216, 0.4);
+  border-bottom: none !important;
+}
+
+main {
+  max-width: 1300px;
+  margin: 0 auto;
+}
+
+.tab {
+  display: none;
+  background: var(--bg-card);
+  padding: 2rem;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border-color);
+  animation: fadeIn 0.3s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.tab h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.tab h3 {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 1.5rem 0 1rem 0;
+}
+
+.actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+button {
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--border-color);
+  background: var(--bg-card);
+  color: var(--text-main);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: var(--transition);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+button:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: var(--primary);
+}
+
+input[type="text"],
+input[type="number"],
+input[type="date"],
+select {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+  color: var(--text-main);
+  background: #ffffff;
+  transition: var(--transition);
+  outline: none;
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="date"]:focus,
+select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.15);
+}
+
+#search {
+  width: 300px;
+  margin-bottom: 1.25rem;
+}
+
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9rem;
+  margin-bottom: 1.5rem;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+th, td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-color);
+}
+
+th {
+  background: #f8fafc;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 2px solid var(--border-color);
+}
+
+tbody tr {
+  transition: background 0.15s ease;
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+tbody tr:hover {
+  background: #f1f5f9;
+}
+
+.params-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 1.25rem;
+  align-items: center;
+  margin-bottom: 1.5rem;
+  background: #f8fafc;
+  padding: 1.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+}
+
+.params-grid label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.params-grid input {
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  body {
+    overflow-x: hidden;
+    padding: 8px !important;
+  }
+  header {
+    padding: 1rem !important;
+    margin-bottom: 1rem !important;
+  }
+  #tabs {
+    display: flex !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    gap: 6px !important;
+    padding-bottom: 6px !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #tabs::-webkit-scrollbar {
+    height: 4px;
+  }
+  #tabs::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.3);
+    border-radius: 2px;
+  }
+  #tabs a {
+    flex: 0 0 auto;
+    padding: 0.6rem 0.9rem;
+    font-size: 0.85rem;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .tab {
+    padding: 1rem !important;
+  }
+  div[style*="grid-template-columns"],
+  .params-grid,
+  .kpis,
+  section[id^="tab-"] > div {
+    grid-template-columns: 1fr !important;
+    flex-direction: column !important;
+    gap: 1rem !important;
+  }
+  table {
+    display: block !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    max-width: 100% !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  input[type="text"],
+  input[type="number"],
+  input[type="date"],
+  select,
+  button {
+    width: 100% !important;
+    min-height: 44px !important;
+    font-size: 1rem !important;
+  }
+  #search {
+    width: 100% !important;
+  }
+  .actions {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Chef de Rayon</h1>
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <div style="display:flex; gap:8px; margin-left:auto;">
+      <button id="btn-export-sync" style="background:#1e293b; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-size:0.85rem; font-weight:600; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.1);">📤 Exporter Synchro</button>
+      <button id="btn-import-sync" style="background:#334155; color:#fff; border:none; padding:6px 12px; border-radius:6px; font-size:0.85rem; font-weight:600; cursor:pointer; box-shadow:0 1px 2px rgba(0,0,0,0.1);">📥 Importer Synchro</button>
+      <input type="file" id="file-input-sync" accept=".json" style="display:none">
+    </div>
+  </div>
+  <nav id="tabs">
+    <a href="#" data-tab="produits" class="active">1. Base Produits</a>
+    <a href="#" data-tab="catalogue">2. Préparation Catalogue</a>
+    <a href="#" data-tab="rayon">3. Rayon Permanent</a>
+    <a href="#" data-tab="equipe">4. Équipe & Négociation</a>
+    <a href="#" data-tab="photos-pdf">5. Photos & PDF</a>
+    <a href="#" data-tab="terrain">6. Pilotage Terrain</a>
+  </nav>
+</header>
+<main>
+  <section id="tab-produits" class="tab">
+    <h2>Base Produits</h2>
+    <div class="actions">
+      <button id="btn-import">Importer CSV/Excel</button>
+      <button id="btn-example">Charger des données d'exemple</button>
+      <button id="btn-ean-api" style="background:#0f3d66; color:#fff; font-weight:600;">Compléter tailles & photos via Code-Barres (EAN)</button>
+    </div>
+
+    <input type="text" id="search" placeholder="Rechercher un produit...">
+    <input type="file" id="file-input" accept=".csv,.xlsx" style="display:none">
+    <table id="products-table">
+      <thead>
+        <tr>
+          <th style="width:50px;">Photo</th><th>EAN</th><th>Libellé</th><th>Famille</th><th>Prix Vente TTC</th>
+          <th>Marge %</th><th>PCB/Colis</th><th>Ventes Hebdo Moyennes</th>
+          <th>Ventes Catalogue Précédent</th><th>Largeur cm</th><th>Facings</th><th>Mode Livraison</th><th>Colis/Palette</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <section id="tab-catalogue" class="tab" style="display:none">
+    <h2>Préparation Catalogue</h2>
+
+    <div class="params-grid">
+      <label for="tendance-pourcentage">Tendance (%) : <span id="tendance-value">+15 %</span></label>
+      <input type="range" id="tendance-pourcentage" min="0" max="100" step="1" value="15">
+    </div>
+
+    <h3>Déclaration des Supports Hebdomadaires</h3>
+    <div style="margin-bottom:1rem;">
+      <button id="btn-add-support" style="background:#0f3d66; color:#fff; font-weight:600;">+ Ajouter un support (Îlot, Allée Centrale, TG...)</button>
+    </div>
+    <div id="supports-container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; margin-bottom:1.5rem;"></div>
+
+    <div class="kpis">
+      <div class="kpi-card"><span class="kpi-label">CA prévisionnel</span><strong id="kpi-ca">0 €</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Marge brute prévisionnelle</span><strong id="kpi-marge-eur">0 €</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Marge brute %</span><strong id="kpi-marge-pct">0,0 %</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Volume colis</span><strong id="kpi-volume-colis">0 colis</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Volume unités</span><strong id="kpi-volume-unites">0 unités</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Palettes complètes</span><strong id="kpi-palettes-completes">0 pal</strong></div>
+      <div class="kpi-card"><span class="kpi-label">Colis vrac</span><strong id="kpi-colis-vrac">0 colis</strong></div>
+    </div>
+
+    <h3>Sélection & Affectation des Produits Promos aux Supports</h3>
+    <table id="catalogue-product-table">
+      <thead>
+        <tr>
+          <th>Sélection</th><th>EAN</th><th>Libellé</th><th>Famille</th><th>PCB/Colis</th>
+          <th>Besoin estimé</th><th>Colis commandés</th><th>Unités</th><th>Support affecté</th><th>CA prévisionnel</th><th>Marge prévisionnelle</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <h3>Répartition CA / Marge</h3>
+    <canvas id="cagrChart" height="120"></canvas>
+
+    <h3>Planogrammes Visuels & Jauges de Remplissage par Support</h3>
+    <div id="planogrammes-container"></div>
+  </section>
+  <section id="tab-rayon" class="tab" style="display:none">
+    <div id="rayon-container"></div>
+  </section>
+  <section id="tab-equipe" class="tab" style="display:none">
+    <h2>4. Équipe & Négociation</h2>
+    
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; margin-bottom:2rem;">
+      <h3 style="color:#0f3d66; margin-top:0;">👥 Gestion Équipe ELS & Affectation par Famille</h3>
+      <p style="font-size:0.9rem; color:#64748b;">Ajoutez vos collaborateurs (Prénom, Heures/semaine, Coût horaire chargé en €) et définissez leur répartition en pourcentage par famille de produits.</p>
+      
+      <div style="display:flex; gap:10px; margin-bottom:1rem; flex-wrap:wrap; align-items:center;">
+        <input type="text" id="els-prenom" placeholder="Prénom collaborateur" style="padding:6px; border:1px solid #ccc; border-radius:4px;">
+        <input type="number" id="els-heures" placeholder="Heures/sem (ex: 35)" min="1" max="50" style="padding:6px; width:120px; border:1px solid #ccc; border-radius:4px;">
+        <input type="number" id="els-cout" placeholder="Coût horaire € (ex: 18.5)" step="0.1" min="1" style="padding:6px; width:140px; border:1px solid #ccc; border-radius:4px;">
+        <button id="btn-add-els" style="background:#0f3d66; color:#fff; border:none; padding:6px 14px; border-radius:4px; font-weight:600; cursor:pointer;">+ Ajouter Collaborateur</button>
+      </div>
+
+      <table id="els-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05); margin-bottom:1.5rem;">
+        <thead>
+          <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem;">
+            <th style="padding:8px;">Prénom</th><th>Heures/sem</th><th>Coût horaire (€/h)</th><th>Coût Salarial Hebdo</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <h4 style="color:#0f3d66;">Bilan & Performance par Famille de Produits</h4>
+      <table id="els-famille-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <thead>
+          <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem;">
+            <th style="padding:8px;">Famille</th><th>CA Hebdo (€)</th><th>Coût Salarial (€)</th><th>% FP / CA</th><th>Productivité (CA/h)</th><th>Marge Brute (€)</th><th>Marge Nette Réelle (€)</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section id="tab-photos-pdf" class="tab" style="display:none">
+    <h2>5. Photos & PDF</h2>
+    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; margin-bottom:2rem;">
+      <h3 style="color:#0f3d66; margin-top:0;">📸 Association de Photos par Élément / TG / Îlot</h3>
+      <p style="font-size:0.9rem; color:#64748b;">Associez une photo spécifique à chaque support (TG, îlot, allée) ou élément de rayon pour enrichir votre plan merchandising et le récapitulatif PDF.</p>
+      <div id="photos-supports-container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:1rem; margin-bottom:1.5rem;"></div>
+    </div>
+
+    <div style="background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:20px; text-align:center;">
+      <h3 style="color:#0f3d66; margin-top:0;">🖨️ Impression & Récapitulatif PDF Global</h3>
+      <p style="font-size:0.9rem; color:#64748b; margin-bottom:1.5rem;">Générez et imprimez un rapport complet regroupant la Base Produits, le Catalogue, le Rayon Permanent, l'Équipe ELS, les Négociations et les Photos merchandising.</p>
+      <button id="btn-print-pdf" style="background:#0f3d66; color:#fff; border:none; padding:12px 24px; border-radius:6px; font-size:1.05rem; font-weight:600; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.1);">🖨️ Imprimer / Exporter Récapitulatif PDF</button>
+    </div>
+  </section>
+  <section id="tab-terrain" class="tab" style="display:none">
+      <!-- Bloc 3: Fiche d'Évaluation Collaborateur ELS -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05); margin-bottom:2rem;">
+        <div style="margin-bottom:1rem;">
+          <h3 style="color:#0f3d66; margin:0 0 4px 0;">⭐ 3. Fiche d'Évaluation Collaborateur ELS</h3>
+          <p style="font-size:0.88rem; color:#64748b; margin:0;">Évaluation qualitative et suivi de progression des collaborateurs ELS sur le terrain.</p>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:15px; margin-bottom:1.5rem; align-items:end;">
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Collaborateur ELS</label>
+            <select id="eval-els" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;"></select>
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Date d'évaluation</label>
+            <input type="date" id="eval-date" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div style="background:#e0f2fe; color:#0369a1; padding:8px 12px; border-radius:6px; font-weight:700; font-size:0.95rem; border:1px solid #bae6fd; text-align:center;">
+            Note Actuelle : <span id="eval-note-20">0,00 / 20</span>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:15px; margin-bottom:1.5rem;">
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">3. Fiabilité balisage & prix (/5)</label>
+            <input type="number" id="crit-3" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">4. Rangement & tenue de la réserve (/5)</label>
+            <input type="number" id="crit-4" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:15px; margin-bottom:1.5rem;">
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">1. Qualité facing & propreté (/5)</label>
+            <input type="number" id="crit-1" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">2. Rotation DLC & anti-casse (/5)</label>
+            <input type="number" id="crit-2" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:15px; margin-bottom:1.5rem;">
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">5. Productivité & respect des temps (/5)</label>
+            <input type="number" id="crit-5" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+          <div style="background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px;">
+            <label style="font-size:0.85rem; font-weight:600; color:#1e293b; display:block; margin-bottom:6px;">6. Autonomie & accueil client (/5)</label>
+            <input type="number" id="crit-6" min="1" max="5" step="0.5" value="3" style="width:100%; padding:6px; border:1px solid #cbd5e1; border-radius:4px;">
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:15px; margin-bottom:1.5rem;">
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Points forts observés</label>
+            <input type="text" id="eval-forts" placeholder="Ex: Rigoureux sur la rotation..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Axes d'amélioration</label>
+            <input type="text" id="eval-axes" placeholder="Ex: Améliorer la rapidité en réserve..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+        </div>
+
+        <div style="margin-bottom:1.5rem; display:flex; gap:10px; flex-wrap:wrap;">
+          <button id="btn-save-eval" style="background:#059669; color:#fff; border:none; padding:10px 20px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.95rem;">💾 Enregistrer Fiche d'Évaluation</button>
+          <button id="btn-export-json" style="background:#334155; color:#fff; border:none; padding:10px 20px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.95rem;">📥 Exporter Historique JSON</button>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+          <h4 style="color:#0f3d66; margin:0;">📈 Historique & Évolution des Évaluations</h4>
+          <div>
+            <select id="eval-filter-els" style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;"></select>
+          </div>
+        </div>
+
+        <div id="eval-stats-summary" style="margin-bottom:1rem; display:none;"></div>
+
+        <div style="margin-bottom:1.5rem;">
+          <canvas id="evalChart" height="100"></canvas>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="eval-history-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px;">Date</th>
+                <th style="padding:10px;">Collaborateur</th>
+                <th style="padding:10px;">Note (/20)</th>
+                <th style="padding:10px;">Détail /5</th>
+                <th style="padding:10px;">Points forts</th>
+                <th style="padding:10px;">Axes d'amélioration</th>
+                <th style="padding:10px; width:130px; text-align:center;">Actions</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        </div>
+      </div>
+
+
+    <h2>6. Pilotage Terrain</h2>
+
+    <div style="display:grid; grid-template-columns: 1fr; gap:2rem; margin-bottom:2rem;">
+      <!-- Bloc 1: Brief Équipe Matin & Feuille de Route -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="color:#0f3d66; margin:0 0 4px 0;">📋 1. Brief Équipe Matin & Feuille de Route</h3>
+            <p style="font-size:0.88rem; color:#64748b; margin:0;">Organisez les tâches terrain quotidiennes par collaborateur, zone, durée et priorité.</p>
+          </div>
+          <button id="btn-print-brief" style="background:#0f3d66; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem; box-shadow:0 1px 3px rgba(0,0,0,0.1);">🖨️ Imprimer Brief Matin</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:1rem; align-items:end;">
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Collaborateur ELS</label>
+            <select id="terrain-els" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;"></select>
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Zone / Famille</label>
+            <input type="text" id="terrain-zone" placeholder="Ex: Allée Centrale, Liquides..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div style="grid-column: span 2;">
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Description tâche</label>
+            <input type="text" id="terrain-desc" placeholder="Ex: Implantation TG N°2, balisage promo..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Durée min</label>
+            <input type="number" id="terrain-duree" placeholder="min (ex: 45)" min="5" max="480" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Priorité</label>
+            <select id="terrain-priorite" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Haute">🔴 Haute</option>
+              <option value="Normale" selected>🟡 Normale</option>
+              <option value="Basse">🟢 Basse</option>
+            </select>
+          </div>
+          <div>
+            <button id="btn-add-task" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem;">+ Ajouter Tâche</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="terrain-tasks-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px; width:45px; text-align:center;">Fait</th>
+                <th style="padding:10px;">Collaborateur ELS</th>
+                <th style="padding:10px;">Zone / Famille</th>
+                <th style="padding:10px;">Description</th>
+                <th style="padding:10px;">Durée</th>
+                <th style="padding:10px;">Priorité</th>
+                <th style="padding:10px; width:70px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+  <section id="tab-terrain" class="tab" style="display:none">
+    <h2>6. Pilotage Terrain</h2>
+
+    <div style="display:grid; grid-template-columns: 1fr; gap:2rem; margin-bottom:2rem;">
+      <!-- Bloc 1: Brief Équipe Matin & Feuille de Route -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="color:#0f3d66; margin:0 0 4px 0;">📋 1. Brief Équipe Matin & Feuille de Route</h3>
+            <p style="font-size:0.88rem; color:#64748b; margin:0;">Organisez les tâches terrain quotidiennes par collaborateur, zone, durée et priorité.</p>
+          </div>
+          <button id="btn-print-brief" style="background:#0f3d66; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem; box-shadow:0 1px 3px rgba(0,0,0,0.1);">🖨️ Imprimer Brief Matin</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:1rem; align-items:end;">
+          <div>
+      <!-- Bloc 2: Accords Locaux Chefs de Secteur -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="color:#0f3d66; margin:0 0 4px 0;">🤝 2. Accords Locaux Chefs de Secteur</h3>
+            <p style="font-size:0.88rem; color:#64748b; margin:0;">Suivi des contreparties négociées en direct en magasin et valorisation financière.</p>
+          </div>
+          <div style="background:#e0f2fe; color:#0369a1; padding:8px 16px; border-radius:8px; font-weight:700; font-size:1rem; border:1px solid #bae6fd;">
+            Total Gains Locaux : <span id="terrain-total-gains">0,00 €</span>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:1rem; align-items:end;">
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Fournisseur / Marque</label>
+            <input type="text" id="accord-fournisseur" placeholder="Ex: Coca-Cola, Danone..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Type d'accord</label>
+            <select id="accord-type" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Gratuités colis">Gratuités colis</option>
+              <option value="Budget TG">Budget TG</option>
+              <option value="Reprise invendus">Reprise invendus</option>
+              <option value="Animation">Animation</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Valeur estimée (€)</label>
+            <input type="number" id="accord-valeur" placeholder="Ex: 250" step="10" min="0" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Échéance</label>
+            <input type="date" id="accord-echeance" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Statut</label>
+            <select id="accord-statut" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Promis">⏳ Promis</option>
+              <option value="Réalisé">✅ Réalisé</option>
+            </select>
+          </div>
+          <div>
+            <button id="btn-add-accord" style="width:100%; background:#059669; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem;">+ Ajouter Accord</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="terrain-accords-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px;">Fournisseur / Marque</th>
+                <th style="padding:10px;">Type d'accord</th>
+                <th style="padding:10px;">Valeur estimée (€)</th>
+                <th style="padding:10px;">Échéance</th>
+                <th style="padding:10px;">Statut</th>
+                <th style="padding:10px; width:70px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Collaborateur ELS</label>
+            <select id="terrain-els" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;"></select>
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Zone / Famille</label>
+            <input type="text" id="terrain-zone" placeholder="Ex: Allée Centrale, Liquides..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div style="grid-column: span 2;">
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Description tâche</label>
+            <input type="text" id="terrain-desc" placeholder="Ex: Implantation TG N°2, balisage promo..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Durée min</label>
+            <input type="number" id="terrain-duree" placeholder="min (ex: 45)" min="5" max="480" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Priorité</label>
+            <select id="terrain-priorite" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Haute">🔴 Haute</option>
+              <option value="Normale" selected>🟡 Normale</option>
+              <option value="Basse">🟢 Basse</option>
+            </select>
+          </div>
+          <div>
+            <button id="btn-add-task" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem;">+ Ajouter Tâche</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="terrain-tasks-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px; width:45px; text-align:center;">Fait</th>
+                <th style="padding:10px;">Collaborateur ELS</th>
+                <th style="padding:10px;">Zone / Famille</th>
+                <th style="padding:10px;">Description</th>
+                <th style="padding:10px;">Durée</th>
+                <th style="padding:10px;">Priorité</th>
+                <th style="padding:10px; width:70px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+  <section id="tab-terrain" class="tab" style="display:none">
+    <h2>6. Pilotage Terrain</h2>
+
+    <div style="display:grid; grid-template-columns: 1fr; gap:2rem; margin-bottom:2rem;">
+      <!-- Bloc 1: Brief Équipe Matin & Feuille de Route -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+      <!-- Bloc 2: Accords Locaux Chefs de Secteur -->
+      <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h3 style="color:#0f3d66; margin:0 0 4px 0;">🤝 2. Accords Locaux Chefs de Secteur</h3>
+            <p style="font-size:0.88rem; color:#64748b; margin:0;">Suivi des contreparties négociées en direct en magasin et valorisation financière.</p>
+          </div>
+          <div style="background:#e0f2fe; color:#0369a1; padding:8px 16px; border-radius:8px; font-weight:700; font-size:1rem; border:1px solid #bae6fd;">
+            Total Gains Locaux : <span id="terrain-total-gains">0,00 €</span>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:1rem; align-items:end;">
+          <div>
+            <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Fournisseur / Marque</label>
+            <input type="text" id="accord-fournisseur" placeholder="Ex: Coca-Cola, Danone..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Type d'accord</label>
+            <select id="accord-type" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Gratuités colis">Gratuités colis</option>
+              <option value="Budget TG">Budget TG</option>
+              <option value="Reprise invendus">Reprise invendus</option>
+              <option value="Animation">Animation</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Valeur estimée (€)</label>
+            <input type="number" id="accord-valeur" placeholder="Ex: 250" step="10" min="0" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Échéance</label>
+            <input type="date" id="accord-echeance" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.80rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Statut</label>
+            <select id="accord-statut" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Promis">⏳ Promis</option>
+              <option value="Réalisé">✅ Réalisé</option>
+            </select>
+          </div>
+          <div>
+            <button id="btn-add-accord" style="width:100%; background:#059669; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem;">+ Ajouter Accord</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="terrain-accords-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px;">Fournisseur / Marque</th>
+                <th style="padding:10px;">Type d'accord</th>
+                <th style="padding:10px;">Valeur estimée (€)</th>
+                <th style="padding:10px;">Échéance</th>
+                <th style="padding:10px;">Statut</th>
+                <th style="padding:10px; width:70px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+          <div>
+            <h3 style="color:#0f3d66; margin:0 0 4px 0;">📋 1. Brief Équipe Matin & Feuille de Route</h3>
+            <p style="font-size:0.88rem; color:#64748b; margin:0;">Organisez les tâches terrain quotidiennes par collaborateur, zone, durée et priorité.</p>
+          </div>
+          <button id="btn-print-brief" style="background:#0f3d66; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem; box-shadow:0 1px 3px rgba(0,0,0,0.1);">🖨️ Imprimer Brief Matin</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; margin-bottom:1rem; align-items:end;">
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Collaborateur ELS</label>
+            <select id="terrain-els" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;"></select>
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Zone / Famille</label>
+            <input type="text" id="terrain-zone" placeholder="Ex: Allée Centrale, Liquides..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div style="grid-column: span 2;">
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Description tâche</label>
+            <input type="text" id="terrain-desc" placeholder="Ex: Implantation TG N°2, balisage promo..." style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Durée min</label>
+            <input type="number" id="terrain-duree" placeholder="min (ex: 45)" min="5" max="480" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem; box-sizing:border-box;">
+          </div>
+          <div>
+            <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Priorité</label>
+            <select id="terrain-priorite" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.9rem;">
+              <option value="Haute">🔴 Haute</option>
+              <option value="Normale" selected>🟡 Normale</option>
+              <option value="Basse">🟢 Basse</option>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btnExport = document.getElementById('btn-export-sync');
+  const btnImport = document.getElementById('btn-import-sync');
+  const fileInput = document.getElementById('file-input-sync');
+
+  if (btnExport) {
+    btnExport.addEventListener('click', () => {
+      const data = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        data[key] = localStorage.getItem(key);
+      }
+      const jsonStr = JSON.stringify(data, null, 2);
+      const blob = new Blob([jsonStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'synchro_rayon.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+  }
+
+  if (btnImport && fileInput) {
+    btnImport.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        try {
+          const data = JSON.parse(event.target.result);
+          if (typeof data === 'object' && data !== null) {
+            localStorage.clear();
+            for (const key in data) {
+              localStorage.setItem(key, data[key]);
+            }
+            alert('Synchronisation réussie ! Le logiciel va se recharger.');
+            window.location.reload();
+          } else {
+            alert('Fichier JSON invalide.');
+          }
+        } catch (err) {
+          alert('Erreur lors de la lecture du fichier JSON : ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+});
+</script>
+            </select>
+          </div>
+          <div>
+            <button id="btn-add-task" style="width:100%; background:#2563eb; color:#fff; border:none; padding:9px; border-radius:6px; font-weight:600; cursor:pointer; font-size:0.9rem;">+ Ajouter Tâche</button>
+          </div>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table id="terrain-tasks-table" style="width:100%; border-collapse:collapse; background:#fff; border-radius:6px; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
+            <thead>
+              <tr style="background:#f1f4f8; text-align:left; font-size:0.85rem; color:#334155;">
+                <th style="padding:10px; width:45px; text-align:center;">Fait</th>
+                <th style="padding:10px;">Collaborateur ELS</th>
+                <th style="padding:10px;">Zone / Famille</th>
+                <th style="padding:10px;">Description</th>
+                <th style="padding:10px;">Durée</th>
+                <th style="padding:10px;">Priorité</th>
+                <th style="padding:10px; width:70px; text-align:center;">Action</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <h3 style="color:#0f3d66; margin-top:0;">🖨️ Impression & Récapitulatif PDF Global</h3>
+      <p style="font-size:0.9rem; color:#64748b; margin-bottom:1.5rem;">Générez et imprimez un rapport complet regroupant la Base Produits, le Catalogue, le Rayon Permanent, l'Équipe ELS, les Négociations et les Photos merchandising.</p>
+      <button id="btn-print-pdf" style="background:#0f3d66; color:#fff; border:none; padding:12px 24px; border-radius:6px; font-size:1.05rem; font-weight:600; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.1);">🖨️ Imprimer / Exporter Récapitulatif PDF</button>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+<script src="catalogue.js"></script>
+<script src="permanent.js"></script>
+<script src="equipe_nego.js"></script>
+<script src="terrain.js"></script>
+<script src="plan_tg.js"></script>
+</body>
+</html>

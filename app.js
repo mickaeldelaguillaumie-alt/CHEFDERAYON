@@ -15,10 +15,34 @@ const render = (filter = '') => {
     
     // Photo column
     const photoTd = document.createElement('td');
+    photoTd.style.cssText = 'position:relative; overflow:visible; text-align:center; vertical-align:middle;';
     if (p.photo) {
-      photoTd.innerHTML = `<img src="${p.photo}" alt="produit" style="width:40px; height:40px; object-fit:cover; border-radius:4px;" title="${p.libelle || ''}">`;
+      const image = document.createElement('img');
+      image.src = p.photo;
+      image.alt = p.libelle || 'Photo du produit';
+      image.title = 'Cliquer pour agrandir';
+      image.tabIndex = 0;
+      image.setAttribute('role', 'button');
+      image.style.cssText = 'width:64px; height:64px; object-fit:contain; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:3px; box-sizing:border-box; cursor:zoom-in; transition:transform .15s ease; transform-origin:left center; position:relative;';
+      image.addEventListener('mouseenter', () => {
+        image.style.transform = 'scale(2.25)';
+        image.style.zIndex = '10';
+      });
+      image.addEventListener('mouseleave', () => {
+        image.style.transform = '';
+        image.style.zIndex = '';
+      });
+      image.addEventListener('click', () => ouvrirApercuPhoto(p.photo, p.libelle || 'Photo du produit'));
+      image.addEventListener('keydown', event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          ouvrirApercuPhoto(p.photo, p.libelle || 'Photo du produit');
+        }
+      });
+      image.addEventListener('error', () => photoTd.replaceChildren(creerFallbackPhoto(p)));
+      photoTd.appendChild(image);
     } else {
-      photoTd.innerHTML = `<span style="color:#aaa; font-size:0.75rem;">Aucune</span>`;
+      photoTd.appendChild(creerFallbackPhoto(p));
     }
     tr.appendChild(photoTd);
 
@@ -58,6 +82,51 @@ const render = (filter = '') => {
     tbody.appendChild(tr);
   });
 };
+
+function polePhotoProduit(product) {
+  const text = `${String(product && product.famille || '')} ${String(product && product.libelle || '')}`
+    .toLocaleLowerCase('fr')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (/\b(dph|droguerie|parfumerie|papier|lessive|hygiene|entretien|solaire|dentifrice|deodorant)\b/.test(text)) return '🟩';
+  if (/\b(liquide|boisson|eau|eaux|soda|cola|soft|jus|sirop|limonade|biere|vin|rose|champagne|spiritueux|whisky)\b/.test(text)) return '🟦';
+  return '🟨';
+}
+
+function creerFallbackPhoto(product) {
+  const fallback = document.createElement('span');
+  fallback.textContent = polePhotoProduit(product);
+  fallback.setAttribute('aria-label', `Visuel indisponible — pôle ${fallback.textContent}`);
+  fallback.title = 'Visuel produit indisponible';
+  fallback.style.cssText = 'display:inline-flex; align-items:center; justify-content:center; width:64px; height:64px; box-sizing:border-box; background:#fff; border:1px solid #cbd5e1; border-radius:8px; color:#64748b; font-size:1.55rem;';
+  return fallback;
+}
+
+function ouvrirApercuPhoto(source, label) {
+  const overlay = document.createElement('div');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', `Aperçu photo : ${label}`);
+  overlay.style.cssText = 'position:fixed; inset:0; z-index:10000; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(15,23,42,.78); cursor:zoom-out;';
+  const image = document.createElement('img');
+  image.src = source;
+  image.alt = label;
+  image.style.cssText = 'max-width:min(92vw,1000px); max-height:90vh; object-fit:contain; padding:8px; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:10px; background:#fff; cursor:default; box-shadow:0 12px 40px #0006;';
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener('keydown', onKeyDown);
+  };
+  const onKeyDown = event => {
+    if (event.key === 'Escape') close();
+  };
+  overlay.addEventListener('click', event => {
+    if (event.target === overlay) close();
+  });
+  image.addEventListener('click', event => event.stopPropagation());
+  overlay.appendChild(image);
+  document.body.appendChild(overlay);
+  document.addEventListener('keydown', onKeyDown);
+}
 
 const save = () => {
   localStorage.setItem('produits', JSON.stringify(products));
