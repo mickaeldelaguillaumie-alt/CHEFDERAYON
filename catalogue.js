@@ -223,8 +223,7 @@ function determinerModeEtSupport(p) {
 function calculerColis(p) {
   const { mode, cartonsNecessaires, colisPal } = determinerModeEtSupport(p);
   if (mode === 'PALETTE') {
-    const nbPalettes = Math.ceil(cartonsNecessaires / colisPal);
-    return nbPalettes * colisPal;
+    return colisPal;
   }
   return cartonsNecessaires;
 }
@@ -928,6 +927,7 @@ function renderProductSelectionTable(products) {
       </td>
       <td class="td-ca">${ca.toFixed(0)} €</td>
       <td class="td-marge">${marge.toFixed(0)} €</td>
+      <td><button type="button" class="btn-row-affiche" data-index="${idx}" style="background:#dc2626; color:#fff; border:none; padding:5px 8px; border-radius:6px; font-weight:700; cursor:pointer; font-size:0.8rem;" title="Créer Affiche A4 pour ce produit">🎨 Affiche</button></td>
     `;
     const photoSlot = tr.querySelector('.catalogue-product-photo');
     if (photoSlot) photoSlot.replaceWith(creerVignetteProduit(p, 44));
@@ -978,6 +978,13 @@ function renderProductSelectionTable(products) {
       calculerKPIsEtPropositions();
       mettreAJourGraphique();
       mettreAJourSchemaEtRemplissage();
+    });
+  });
+  document.querySelectorAll('.btn-row-affiche').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = parseInt(btn.dataset.index, 10);
+      const prod = produits[idx];
+      if (prod) ouvrirModalAfficheA4(prod);
     });
   });
 }
@@ -1253,8 +1260,18 @@ function calculerRepartitionParCapacite(indexes, options) {
     (mode === 'PALETTE' ? paletteItems : otherItems).push(item);
   });
 
-  paletteItems.sort((left, right) =>
-    right.paletteCount - left.paletteCount || right.weeklyValue - left.weeklyValue);
+  paletteItems.sort((left, right) => {
+    const prodLeft = produits[left.index];
+    const prodRight = produits[right.index];
+    const univLeft = detecterUniversStrict(prodLeft);
+    const univRight = detecterUniversStrict(prodRight);
+    if (univLeft !== univRight) return univLeft.localeCompare(univRight);
+    const famLeft = String(prodLeft && prodLeft.famille || '');
+    const famRight = String(prodRight && prodRight.famille || '');
+    if (famLeft !== famRight) return famLeft.localeCompare(famRight, 'fr', { numeric: true });
+    return right.weeklyValue - left.weeklyValue;
+  });
+
   if (activeIsland) {
     const configuredIslandCount = Math.max(0, Number(activeIsland.nbElements) || 0);
     const requiredPaletteSlots = paletteItems.reduce((total, item) =>
@@ -1284,21 +1301,28 @@ function calculerRepartitionParCapacite(indexes, options) {
         islandPaletteTargetsByProduct.delete(product);
         return;
       }
-      const compatibleIndexes = compatiblePlacements.map(placement => placement.islandIndex);
-      const virtualIndexes = Array.from(
-        { length: Math.max(0, islandCount - configuredIslandCount) },
-        (_, index) => configuredIslandCount + index
-      );
-      const availableIndexes = [...compatibleIndexes, ...virtualIndexes];
       const targets = [];
-      for (let paletteIndex = 0; paletteIndex < Math.max(1, item.paletteCount); paletteIndex++) {
-        const targetIslandIndex = availableIndexes
-          .slice()
-          .sort((left, right) =>
-            islandPaletteCounts[left] - islandPaletteCounts[right] || left - right
-          )[0];
-        targets.push(targetIslandIndex);
-        islandPaletteCounts[targetIslandIndex]++;
+      const slotsNeeded = Math.max(1, item.paletteCount);
+      for (let paletteIndex = 0; paletteIndex < slotsNeeded; paletteIndex++) {
+        let chosenIsland = -1;
+        for (let i = 0; i < islandCount; i++) {
+          if (islandPaletteCounts[i] < PALETTES_PAR_ILOT) {
+            chosenIsland = i;
+            break;
+          }
+        }
+        if (chosenIsland === -1) {
+          let minCount = Infinity;
+          for (let i = 0; i < islandCount; i++) {
+            if (islandPaletteCounts[i] < minCount) {
+              minCount = islandPaletteCounts[i];
+              chosenIsland = i;
+            }
+          }
+          if (chosenIsland === -1) chosenIsland = 0;
+        }
+        targets.push(chosenIsland);
+        islandPaletteCounts[chosenIsland]++;
       }
       islandPaletteTargetsByProduct.set(product, targets);
       assignments.set(item.index, activeIsland.id);
@@ -2539,6 +2563,178 @@ function getFamilleCouleursDouces(famille) {
     border: `hsl(${hue}, 48%, 44%)`
   };
 }
+
+// --- Module Affiches Promo Magasin A4 (Carrefour Sainte-Maxime) ---
+
+function getProductVolumeOrWeight(p) {
+  const text = `${p && p.libelle || ''} ${p && p.famille || ''}`.toLowerCase();
+  const match = text.match(/(\d+(?:[.,]\d+)?)\s*(g|kg|ml|cl|l|litres?)\b/);
+  return match ? `${match[1]} ${match[2]}` : (p && p.grammage || '1 unité');
+}
+
+function getProductBrand(p) {
+  if (p && p.marque) return p.marque;
+  const parts = String(p && p.libelle || '').trim().split(' ');
+  return parts.length > 0 ? parts[0] : 'MARQUE';
+}
+
+
+
+function ouvrirModalAfficheA4(product) {
+  if (!product && produits && produits.length > 0) product = produits[0];
+  if (!product) { alert('Aucun produit disponible.'); return; }
+  const existing = document.getElementById('affiche-a4-modal-overlay');
+  if (existing) existing.remove();
+
+  const defPrix = Number(product.prix || product.prixVenteTTC || 3.99);
+  const defAnt = Number((defPrix * 1.25).toFixed(2));
+
+  const overlay = document.createElement('div');
+  overlay.id = 'affiche-a4-modal-overlay';
+  overlay.style.cssText = 'position:fixed; inset:0; z-index:99999; display:flex; align-items:center; justify-content:center; background:rgba(15,23,42,0.8); padding:20px; box-sizing:border-box;';
+
+  const modal = document.createElement('div');
+  modal.style.cssText = 'background:#fff; width:100%; max-width:600px; border-radius:16px; padding:24px; box-shadow:0 20px 25px rgba(0,0,0,0.3); font-family:system-ui, sans-serif; max-height:90vh; overflow-y:auto;';
+
+  modal.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
+      <h3 style="color:#004E9E; margin:0; font-size:1.2rem; font-weight:700;">🎨 Créateur Affiche A4 • Carrefour Sainte-Maxime</h3>
+      <button type="button" id="btn-close-modal" style="background:#fee2e2; color:#b91c1c; border:none; width:30px; height:30px; border-radius:50%; font-weight:bold; cursor:pointer;">✕</button>
+    </div>
+    <div style="display:flex; gap:12px; align-items:center; background:#f8fafc; padding:10px; border-radius:8px; margin-bottom:14px; border:1px solid #e2e8f0;">
+      <img src="${product.photo || ''}" style="width:56px; height:56px; object-fit:contain; background:#fff; border:1px solid #cbd5e1; border-radius:6px;" onerror="this.style.display='none'">
+      <div>
+        <div style="font-weight:700; color:#0f172a; font-size:0.9rem;">${product.libelle || ''}</div>
+        <div style="font-size:0.8rem; color:#64748b;">EAN: ${product.ean || 'N/A'} • Marque: ${getProductBrand(product)} • ${getProductVolumeOrWeight(product)}</div>
+      </div>
+    </div>
+    <form id="form-affiche" style="display:flex; flex-direction:column; gap:12px;">
+      <div>
+        <label style="font-size:0.82rem; font-weight:700; color:#334155; display:block; margin-bottom:4px;">Type d'Affiche</label>
+        <select id="aff-type" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-weight:600;">
+          <option value="prix_choc">1. PRIX CHOC (Prix net cartouche rouge)</option>
+          <option value="offre_2">2. OFFRE PAR 2 (Multi-achat LES 2 POUR)</option>
+          <option value="reduction">3. RÉDUCTION IMMÉDIATE (-X % pastille jaune)</option>
+        </select>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Prix Antérieur Barré (€)</label>
+          <input type="number" id="aff-ant" value="${defAnt}" step="0.01" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+        </div>
+        <div>
+          <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Prix Promo TTC (€)</label>
+          <input type="number" id="aff-promo" value="${defPrix}" step="0.01" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px; font-weight:bold; color:#dc2626;">
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Prix au Kg / Litre indicatif</label>
+          <input type="text" id="aff-kg" value="Soit 7,98 € le kg" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+        </div>
+        <div>
+          <label style="font-size:0.8rem; font-weight:600; color:#475569; display:block; margin-bottom:4px;">Dates de validité</label>
+          <input type="text" id="aff-dates" value="Du Mercredi 15 au Mardi 28 Février" style="width:100%; padding:7px; border:1px solid #cbd5e1; border-radius:6px;">
+        </div>
+      </div>
+      <button type="submit" style="background:#004E9E; color:#fff; border:none; padding:12px; border-radius:8px; font-weight:700; cursor:pointer; font-size:0.95rem; margin-top:6px;">🖨️ Générer & Imprimer l'Affiche A4</button>
+    </form>
+  `;
+
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  const close = () => overlay.remove();
+  modal.querySelector('#btn-close-modal').addEventListener('click', close);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+
+  modal.querySelector('#form-affiche').addEventListener('submit', e => {
+    e.preventDefault();
+    const typeAffiche = modal.querySelector('#aff-type').value;
+    const prixAnterieur = parseFloat(modal.querySelector('#aff-ant').value) || defAnt;
+    const prixPromo = parseFloat(modal.querySelector('#aff-promo').value) || defPrix;
+    const prixKg = modal.querySelector('#aff-kg').value;
+    const datesValidite = modal.querySelector('#aff-dates').value;
+    close();
+    lancerImpressionAfficheA4({ product, typeAffiche, prixAnterieur, prixPromo, prixKg, datesValidite });
+  });
+}
+
+
+function lancerImpressionAfficheA4(data) {
+  const { product, typeAffiche, prixAnterieur, prixPromo, prixKg, datesValidite } = data;
+  const marque = getProductBrand(product);
+  const libelle = product.libelle || 'Produit Carrefour';
+  const photo = product.photo || '';
+  const volume = getProductVolumeOrWeight(product);
+
+  let tauxReduc = prixAnterieur > prixPromo && prixAnterieur > 0 ? Math.round(((prixAnterieur - prixPromo) / prixAnterieur) * 100) : 25;
+  const prixLot = (prixPromo * 2 * 0.85).toFixed(2);
+
+  const win = window.open('', '_blank');
+  if (!win) { alert('Veuillez autoriser les popups.'); return; }
+
+  win.document.write(`
+    <!DOCTYPE html>
+    <html lang="fr">
+    <head>
+      <meta charset="UTF-8">
+      <title>Affiche A4 - ${libelle} - Carrefour Sainte-Maxime</title>
+      <style>
+        @page { size: A4 portrait; margin: 0; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: Helvetica, Arial, sans-serif; background: #fff; color: #0f172a; width: 210mm; height: 297mm; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+        .hdr { background: linear-gradient(135deg, #004E9E, #3898EC); color: #fff; padding: 24px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom-left-radius: 36px; border-bottom-right-radius: 36px; }
+        .hdr-title { font-size: 2.2rem; font-weight: 900; text-transform: uppercase; }
+        .hdr-badge { background: #dc2626; color: #fff; padding: 10px 20px; border-radius: 9999px; font-size: 1.1rem; font-weight: 800; }
+        .card { margin: 20px 24px; background: #fff; border: 4px solid #004E9E; border-radius: 36px; flex: 1; display: flex; flex-direction: column; padding: 36px; box-shadow: 0 12px 40px rgba(0,78,158,0.15); }
+        .top-badge { background: #fbbf24; color: #78350f; font-size: 1.6rem; font-weight: 900; padding: 12px; border-radius: 20px; text-align: center; margin-bottom: 24px; text-transform: uppercase; }
+        .main { display: flex; flex: 1; gap: 32px; align-items: center; }
+        .visuals { flex: 1; display: flex; justify-content: center; align-items: center; gap: 16px; background: #f8fafc; border-radius: 24px; padding: 24px; border: 2px dashed #cbd5e1; min-height: 320px; }
+        .img { max-height: 280px; max-width: 220px; object-fit: contain; }
+        .details { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+        .brand { font-size: 1.4rem; font-weight: 800; color: #004E9E; text-transform: uppercase; }
+        .name { font-size: 2.4rem; font-weight: 900; color: #0f172a; line-height: 1.15; }
+        .vol { font-size: 1.3rem; font-weight: 700; color: #64748b; }
+        .cartouche { background: #dc2626; color: #fff; border-radius: 28px; padding: 24px 32px; text-align: center; box-shadow: 0 10px 25px rgba(220,38,38,0.4); display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 240px; }
+        .cart-title { font-size: 1.4rem; font-weight: 900; text-transform: uppercase; margin-bottom: 4px; }
+        .price-box { display: flex; align-items: baseline; gap: 4px; }
+        .amount { font-size: 4.2rem; font-weight: 900; line-height: 1; }
+        .curr { font-size: 2.2rem; font-weight: 900; }
+        .old { font-size: 1.2rem; text-decoration: line-through; opacity: 0.85; margin-top: 6px; }
+        .kg { font-size: 1.1rem; font-weight: 700; color: #334155; text-align: right; margin-top: 10px; }
+        .ftr { background: linear-gradient(135deg, #3898EC, #004E9E); color: #fff; padding: 20px 32px; display: flex; justify-content: space-between; align-items: center; border-top-left-radius: 36px; border-top-right-radius: 36px; font-weight: 700; font-size: 1.1rem; }
+        .store { font-size: 1.15rem; font-weight: 800; }
+      </style>
+    </head>
+    <body>
+      <div class="hdr"><div class="hdr-title">L'OFFRE DU MOMENT</div><div class="hdr-badge">CARREFOUR SAINTE-MAXIME</div></div>
+      <div class="card">
+        ${typeAffiche === 'reduction' ? `<div class="top-badge">⭐ -${tauxReduc}% DE RÉDUCTION IMMÉDIATE ⭐</div>` : ''}
+        ${typeAffiche === 'offre_2' ? `<div class="top-badge" style="background:#059669; color:#fff;">📦 OFFRE SPÉCIALE • LES 2 POUR 📦</div>` : ''}
+        ${typeAffiche === 'prix_choc' ? `<div class="top-badge" style="background:#dc2626; color:#fff;">🔥 PRIX CHOC EXCLUSIF MAGASIN 🔥</div>` : ''}
+        <div class="main">
+          <div class="visuals"><img src="${photo}" class="img" onerror="this.style.display='none'">${typeAffiche === 'offre_2' ? `<img src="${photo}" class="img" onerror="this.style.display='none'"` : ''}</div>
+          <div class="details"><div class="brand">${marque}</div><div class="name">${libelle}</div><div class="vol">${volume}</div><div class="kg">${prixKg}</div></div>
+          <div class="cartouche">
+            <div class="cart-title">${typeAffiche === 'offre_2' ? 'LES 2 POUR' : (typeAffiche === 'reduction' ? 'PRIX PROMO' : 'PRIX CHOC')}</div>
+            <div class="price-box"><span class="amount">${typeAffiche === 'offre_2' ? prixLot.replace('.', ',') : prixPromo.toFixed(2).replace('.', ',')}</span><span class="curr">€</span></div>
+            ${prixAnterieur > prixPromo ? `<div class="old">Prix réf. 30j : ${prixAnterieur.toFixed(2).replace('.', ',')} €</div>` : ''}
+          </div>
+        </div>
+      </div>
+      <div class="ftr"><div>📅 ${datesValidite}</div><div class="store">CARREFOUR SAINTE-MAXIME • 164 Route du Plan de la Tour, 83120 Sainte-Maxime</div></div>
+      <script>window.onload = function() { setTimeout(function() { window.print(); }, 350); };</script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const btnTop = document.getElementById('btn-create-affiche-top');
+  if (btnTop) btnTop.addEventListener('click', () => ouvrirModalAfficheA4(produits[0]));
+});
 
 function initCatalogue() {
   produits = loadProductsFromBase();

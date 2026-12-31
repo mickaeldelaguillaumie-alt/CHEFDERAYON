@@ -397,8 +397,9 @@ tbody tr:hover {
     </div>
 
     <h3>Déclaration des Supports Hebdomadaires</h3>
-    <div style="margin-bottom:1rem;">
+    <div style="margin-bottom:1rem; display:flex; gap:10px; flex-wrap:wrap;">
       <button id="btn-add-support" style="background:#0f3d66; color:#fff; font-weight:600;">+ Ajouter un support (Îlot, Allée Centrale, TG...)</button>
+      <button id="btn-create-affiche-top" style="background:#dc2626; color:#fff; font-weight:700; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; box-shadow:0 2px 4px rgba(0,0,0,0.1);">🎨 Créer Affiche A4</button>
     </div>
     <div id="supports-container" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:1rem; margin-bottom:1.5rem;"></div>
 
@@ -417,7 +418,7 @@ tbody tr:hover {
       <thead>
         <tr>
           <th>Sélection</th><th>EAN</th><th>Libellé</th><th>Famille</th><th>PCB/Colis</th>
-          <th>Besoin estimé</th><th>Colis commandés</th><th>Unités</th><th>Support affecté</th><th>CA prévisionnel</th><th>Marge prévisionnelle</th>
+          <th>Besoin estimé</th><th>Colis commandés</th><th>Unités</th><th>Support affecté</th><th>CA prévisionnel</th><th>Marge prévisionnelle</th><th>Affiche A4</th>
         </tr>
       </thead>
       <tbody></tbody>
@@ -486,6 +487,8 @@ tbody tr:hover {
         <div style="margin-bottom:1rem;">
           <h3 style="color:#0f3d66; margin:0 0 4px 0;">⭐ 3. Fiche d'Évaluation Collaborateur ELS</h3>
           <p style="font-size:0.88rem; color:#64748b; margin:0;">Évaluation qualitative et suivi de progression des collaborateurs ELS sur le terrain.</p>
+<script src="evaluation.js"></script>
+
         </div>
 
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:15px; margin-bottom:1.5rem; align-items:end;">

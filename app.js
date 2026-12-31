@@ -3,6 +3,14 @@ const KEYS = ['ean','libelle','famille','pa','prix','marge','pcb','ventesHebdo',
 // Extended keys if photo is present
 const KEYS_EXTENDED = ['photo', 'ean','libelle','famille','pa','prix','marge','pcb','ventesHebdo','ventesCatalogue','largeur','profondeur','facings','modeLivraison','colisPalette'];
 
+function parseNumber(val) {
+  if (val === undefined || val === null) return NaN;
+  if (typeof val === 'number') return val;
+  const clean = String(val).replace(/\s/g, '').replace(',', '.');
+  const num = parseFloat(clean);
+  return num;
+}
+
 let products = JSON.parse(localStorage.getItem('produits')) || [];
 const eanPhotoFetchInProgress = new Set();
 
@@ -435,6 +443,20 @@ document.getElementById('file-input').addEventListener('change', e => {
         }
       });
 
+      // 3. Calcul automatique de la moyenne des semaines G.O.L.D. (S01..S52 ou Sem...)
+      const weekValues = [];
+      headers.forEach((h, i) => {
+        if (/^s(em(aine)?)?[\s_-]*0?\d{1,2}$/i.test(h)) {
+          const val = row[i];
+          if (val !== undefined && val !== null && String(val).trim() !== '') {
+            const num = parseNumber(val);
+            if (!isNaN(num) && num > 0) {
+              weekValues.push(num);
+            }
+          }
+        }
+      });
+
       // Also map via header names if headers exist
       headers.forEach((h, i) => {
         const val = row[i];
@@ -442,12 +464,20 @@ document.getElementById('file-input').addEventListener('change', e => {
         if (h.includes('ean') || h.includes('barre')) rowData.ean = String(val).trim();
         else if (h.includes('libelle') || h.includes('libellé') || h.includes('nom') || h.includes('designation') || h.includes('désignation')) rowData.libelle = String(val).trim();
         else if (h.includes('famille') || h.includes('rayon') || h.includes('univers')) rowData.famille = String(val).trim();
-        else if (h.includes('prix') || h.includes('achat') || h.includes('vente') || h.includes('tarif')) {
-          const num = parseFloat(String(val).replace(',', '.'));
+        else if (h.includes('stock')) {
+          const num = parseNumber(val);
+          if (!isNaN(num)) rowData.stock = num;
+        }
+        else if (/pa\b|achat|cession|revient/i.test(h)) {
+          const num = parseNumber(val);
+          if (!isNaN(num)) rowData.pa = num;
+        }
+        else if (!/achat|cession|revient/i.test(h) && (h.includes('prix') || h.includes('pv') || h.includes('ttc') || h.includes('tarif') || (h.includes('vente') && !h.includes('hebdo') && !h.includes('catalogue')))) {
+          const num = parseNumber(val);
           if (!isNaN(num)) rowData.prix = num;
         }
         else if (h.includes('marge')) {
-          const num = parseFloat(String(val).replace(',', '.'));
+          const num = parseNumber(val);
           if (!isNaN(num)) rowData.marge = num;
         }
         else if (h.includes('pcb') || h.includes('colisage')) {
@@ -463,7 +493,7 @@ document.getElementById('file-input').addEventListener('change', e => {
           if (!isNaN(num)) rowData.ventesCatalogue = num;
         }
         else if (h.includes('largeur') || h.includes('dimension')) {
-          const num = parseFloat(String(val).replace(',', '.'));
+          const num = parseNumber(val);
           if (!isNaN(num)) rowData.largeur = num;
         }
         else if (h.includes('facing')) {
@@ -476,6 +506,13 @@ document.getElementById('file-input').addEventListener('change', e => {
           if (!isNaN(num)) rowData.colisPalette = num;
         }
       });
+
+      if (rowData.ventesHebdo == null || isNaN(rowData.ventesHebdo)) {
+        if (weekValues.length > 0) {
+          const sumWeeks = weekValues.reduce((acc, v) => acc + v, 0);
+          rowData.ventesHebdo = Math.round((sumWeeks / weekValues.length) * 10) / 10;
+        }
+      }
 
       if (rawEan) rowData.ean = rawEan;
       if (rawLibelle) rowData.libelle = rawLibelle;
